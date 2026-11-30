@@ -5,7 +5,9 @@ What changed in each release of mesh-contingency. The format follows
 [Semantic Versioning](https://semver.org/) (before 1.0, a minor version could
 change how the bot is configured).
 
-## [Unreleased]
+## [1.2.0] - 2026-11-30
+
+The `wx` weather command is back, for anyone, and a `status` command for admins.
 
 ### Added
 - The `wx` command is back: `wx <zipcode>`, `wx <county, ST>` or
@@ -921,6 +923,7 @@ release.
 6. Optionally, run it as a service: see "Running as a systemd Service on
    Linux" in the wiki.
 
+[1.2.0]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v1.2.0
 [1.1.0]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v1.1.0
 [1.0.0]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v1.0.0
 [0.12.0]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v0.12.0
