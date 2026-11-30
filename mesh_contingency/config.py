@@ -5,7 +5,7 @@ Admins are listed in config.toml:
     [admins]
     keys = ["<64 hex digits>", ...]   # each admin radio's full public key
 
-They may send the admin commands (alert, testalert, advert, help). Editing the list
+They may send the admin commands (alert, testalert, advert, status, help). Editing the list
 takes effect when the bot restarts.
 
 Before 1.0 the admins were in users.toml ([admin] keys). If config.toml has
@@ -34,7 +34,7 @@ RETIRED_COMMANDS = frozenset({
     "addgroup", "alertmap", "approve", "area", "backup", "checkins", "clearinbox", "cleargroup",
     "clearstatus", "comm", "contact", "contacts", "deny", "email", "emailall", "health", "history", "inbox",
     "join", "leave", "msg", "ok", "qm", "quickim", "radio", "reload", "remove", "rename", "resetpass", "roster",
-    "setemail", "setpass", "setqm", "setquickim", "settings", "status", "users", "verse", "whoami", "whois",
+    "setemail", "setpass", "setqm", "setquickim", "settings", "users", "verse", "whoami", "whois",
 })
 # Where commands are found: this package registers its own there, and any
 # installed package can add more.

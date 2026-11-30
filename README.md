@@ -169,6 +169,7 @@ The node answers direct messages: the admin commands from its admins, and
 | `advert [zero]` | admins | Send a flood advert now, so radios can find the node (`zero`: only to radios in direct range) |
 | `alert <message>` | admins | Post a message to the alert channel (Public unless set) |
 | `help [command]` | admins | List the commands you can use, or show how to use one |
+| `status` | admins | How the node is doing: radio, battery, contacts, alerts, last test and advert |
 | `testalert` | admins | Post the test message to the alert channel now |
 | `wx <zipcode or county, ST>` | anyone | Current weather, chance of rain and active alerts for a US zipcode or county |
 
@@ -191,6 +192,7 @@ help = { permission = "admin" }
 alert = { permission = "admin" }
 testalert = { permission = "admin" }
 advert = { permission = "admin" }
+status = { permission = "admin" }
 wx = { permission = "public" }
 ```
 

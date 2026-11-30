@@ -79,3 +79,12 @@ def duration(seconds):
         return f"{hours}h {minutes}m"
     return f"{minutes}m"
 
+
+
+def ago(then, now=None):
+    """How long ago a time.time() was, briefly: "just now", "5m ago", "2d ago"."""
+    seconds = (time.time() if now is None else now) - then
+    for unit, size in (("d", 86400), ("h", 3600), ("m", 60)):
+        if seconds >= size:
+            return f"{int(seconds // size)}{unit} ago"
+    return "just now"

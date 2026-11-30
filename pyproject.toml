@@ -34,6 +34,7 @@ help = "mesh_commands.builtin.help:HelpCommand"
 alert = "mesh_contingency.commands.alert:AlertCommand"
 testalert = "mesh_contingency.commands.testalert:TestAlertCommand"
 advert = "mesh_contingency.commands.advert:AdvertCommand"
+status = "mesh_contingency.commands.status:StatusCommand"
 wx = "mesh_contingency.commands.wx:WxCommand"
 
 [tool.setuptools.packages.find]

@@ -54,6 +54,7 @@ help = { permission = "admin" }
 alert = { permission = "admin" }
 testalert = { permission = "admin" }
 advert = { permission = "admin" }
+status = { permission = "admin" }
 wx = { permission = "public" }
 """
 CONFIG = ADMINS + COMMANDS
@@ -171,7 +172,7 @@ class MainTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(set(self.radio.handlers), {EventType.CONTACT_MSG_RECV, EventType.DISCONNECTED})
         self.assertTrue(self.radio.auto_update_contacts)
         out = self.out.getvalue()
-        self.assertIn("  admin commands (1 admin(s)): help, alert, testalert, advert\n", out)
+        self.assertIn("  admin commands (1 admin(s)): help, alert, testalert, advert, status\n", out)
         self.assertIn("  disabled commands (nobody): none\n", out)
         self.assertIn("  public commands (anyone): wx\n", out)
         self.assertIn("Rate limits per sender and command: public 10/hour, user 30/hour, admin none", out)
@@ -404,7 +405,7 @@ class MainTest(unittest.IsolatedAsyncioTestCase):
     async def test_no_admins(self):
         await self.start(COMMANDS)
         out = self.out.getvalue()
-        self.assertIn("  admin commands (0 admin(s)): help, alert, testalert, advert\n", out)
+        self.assertIn("  admin commands (0 admin(s)): help, alert, testalert, advert, status\n", out)
         self.assertIn("Note: no admins in [admins] keys in config.toml, so nobody can use the admin commands.", out)
         await self.radio.dm(ADMIN_KEY, "alert hello")
         self.assertEqual(self.radio.channel_sent, [])
@@ -419,7 +420,7 @@ class MainTest(unittest.IsolatedAsyncioTestCase):
                       "[admins] keys in config.toml.", self.out.getvalue())
         await self.radio.dm(ADMIN_KEY, "help")
         self.assertEqual(self.replies(),
-                         ["commands: help, alert, testalert, advert, wx. Send help <command> for usage"])
+                         ["commands: help, alert, testalert, advert, status, wx. Send help <command> for usage"])
 
     async def test_an_old_users_file_beside_admins(self):
         await self.start(users='[admin]\nkeys = []\n')
@@ -576,7 +577,7 @@ class MainTest(unittest.IsolatedAsyncioTestCase):
         self.radio.stored[full_key(ADMIN_KEY)] = "Admin"
         await self.radio.dm(ADMIN_KEY, "help")
         self.assertEqual(self.replies(),
-                         ["commands: help, alert, testalert, advert, wx. Send help <command> for usage"])
+                         ["commands: help, alert, testalert, advert, status, wx. Send help <command> for usage"])
 
     async def test_rate_limit_replies_once_then_stays_silent(self):
         await self.start(CONFIG + '\n[limits]\nadmin_rate = "2/hour"\n')
@@ -649,7 +650,8 @@ permission = "public"
         await self.radio.dm(STRANGER, "help alert")
         self.assertEqual(self.replies(), [
             "commands: help, wx, echo, slow, long_error. Send help <command> for usage",
-            "commands: help, alert, testalert, advert, wx, echo, slow, long_error. Send help <command> for usage",
+            "commands: help, alert, testalert, advert, status, wx, echo, slow, long_error. Send help <command> for "
+            "usage",
             "help: no command alert"])
 
     # --- command failures
