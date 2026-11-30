@@ -34,7 +34,7 @@ RETIRED_COMMANDS = frozenset({
     "addgroup", "alertmap", "approve", "area", "backup", "checkins", "clearinbox", "cleargroup",
     "clearstatus", "comm", "contact", "contacts", "deny", "email", "emailall", "health", "history", "inbox",
     "join", "leave", "msg", "ok", "qm", "quickim", "radio", "reload", "remove", "rename", "resetpass", "roster",
-    "setemail", "setpass", "setqm", "setquickim", "settings", "status", "users", "verse", "whoami", "whois", "wx",
+    "setemail", "setpass", "setqm", "setquickim", "settings", "status", "users", "verse", "whoami", "whois",
 })
 # Where commands are found: this package registers its own there, and any
 # installed package can add more.

@@ -31,6 +31,8 @@ companion radio on a Linux computer's USB port:
   ```
 - Its admins can post there themselves, and test it, by direct message from
   their own radios.
+- Anyone can direct-message it `wx` and a zipcode or county for the
+  weather there now.
 
 Earlier versions did much more: users, a mailbox, email, check-ins, a web
 console, and phone and desktop apps. All of it is kept on the git tag
@@ -159,8 +161,8 @@ adds the admins' radios when they advert, and nobody else.
 
 ## Commands
 
-The node answers direct messages from its admins. Anyone else gets
-`unrecognized user or function`.
+The node answers direct messages: the admin commands from its admins, and
+`wx` from anyone. Anything else gets `unrecognized user or function`.
 
 | Command | Who can run it (example config) | What it does |
 |---|---|---|
@@ -168,6 +170,7 @@ The node answers direct messages from its admins. Anyone else gets
 | `alert <message>` | admins | Post a message to the alert channel (Public unless set) |
 | `help [command]` | admins | List the commands you can use, or show how to use one |
 | `testalert` | admins | Post the test message to the alert channel now |
+| `wx <zipcode or county, ST>` | anyone | Current weather, chance of rain and active alerts for a US zipcode or county |
 
 `alert` posts the message as typed. It must fit in one channel message: 133
 characters, less the node's name and `: `. Who may run each command is set
@@ -175,12 +178,20 @@ in `[commands]`, as `admin`, `public` or `disabled`, with an optional
 `rate = "5/hour"`; `[limits]` sets the defaults per level
 (`public_rate = "10/hour"`, `admin_rate = "none"`).
 
+`wx` takes a zipcode (`wx 79601`), a county (`wx Taylor, TX`) or an NWS
+county code (`wx TXC441`) and replies in one message: alerts first, then
+rain, then temperature and wind, e.g.
+`79601 Light Rain, 60% precip 6h | 54F N12mph`. It looks a zipcode up at
+api.zippopotam.us, and everything else at api.weather.gov, so it needs the
+internet. Only radios in the node's contacts get a reply (see Admins above).
+
 ```toml
 [commands]
 help = { permission = "admin" }
 alert = { permission = "admin" }
 testalert = { permission = "admin" }
 advert = { permission = "admin" }
+wx = { permission = "public" }
 ```
 
 ## Update

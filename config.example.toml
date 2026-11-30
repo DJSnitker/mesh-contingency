@@ -45,3 +45,4 @@ help = { permission = "admin" }
 alert = { permission = "admin" }
 testalert = { permission = "admin" }
 advert = { permission = "admin" }
+wx = { permission = "public" }   # weather for a zipcode or county
