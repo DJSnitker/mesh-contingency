@@ -15,6 +15,11 @@ change how the bot is configured).
   command it starts disabled until `config.toml` lists it in `[commands]`.
   A config that already lists `wx` no longer gets the "no longer exist"
   warning.
+- The `status` admin command: how the node is doing in a message or two —
+  the bot's uptime, the radio (model, uptime, battery, contacts), the alert
+  channel, the watched counties and when the NWS last answered, the last and
+  next weekly test, and the last flood advert. Add
+  `status = { permission = "admin" }` to `[commands]` to turn it on.
 
 ## [1.1.0] - 2026-11-23
 

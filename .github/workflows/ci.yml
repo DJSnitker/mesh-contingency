@@ -133,17 +133,17 @@ jobs:
           source = Path(os.environ["GITHUB_WORKSPACE"])
           project = tomllib.loads((source / "pyproject.toml").read_text())["project"]
           declared = set(project["entry-points"]["mesh_contingency.commands"])
-          assert declared == {"help", "alert", "testalert", "advert", "wx"}, declared
+          assert declared == {"help", "alert", "testalert", "advert", "status", "wx"}, declared
           found = discover(ENTRY_POINT_GROUP)
           assert set(found) == declared, f"discovered: {set(found)}"
           print(f"{len(declared)} commands discovered")
 
           admin = Sender("Admin", "ad" * 32)
-          config = {"commands": {name: {"permission": "admin"} for name in ("help", "alert", "testalert", "advert", "wx")}}
+          config = {"commands": {name: {"permission": "admin"} for name in ("help", "alert", "testalert", "advert", "status", "wx")}}
           commands = load_commands(config).build(None, KeyRoles(admins={admin.public_key}))
           reply = asyncio.run(commands["help"].execute("", admin)).reply
           print(reply)
-          assert reply == "commands: help, alert, testalert, advert, wx. Send help <command> for usage", reply
+          assert reply == "commands: help, alert, testalert, advert, status, wx. Send help <command> for usage", reply
           EOF
 
   install:

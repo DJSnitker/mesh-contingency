@@ -26,7 +26,7 @@ weekly = ""                    # e.g. "Wednesday 17:00" or "Wed 5:00PM"; empty f
 # timezone = "America/Chicago" # defaults to the computer's
 # message = "TEST: this is a test of the weather alerts on this channel. No action needed."
 
-# The radios that may send alert, testalert and advert: each one's full public
+# The radios that may send alert, testalert, advert and status: each one's full public
 # key (64 hex digits; in the MeshCore app, share your contact to see it).
 [admins]
 keys = []                      # e.g. ["a1b2...", "c3d4..."]
@@ -45,4 +45,5 @@ help = { permission = "admin" }
 alert = { permission = "admin" }
 testalert = { permission = "admin" }
 advert = { permission = "admin" }
+status = { permission = "admin" }  # how the node is doing
 wx = { permission = "public" }   # weather for a zipcode or county
