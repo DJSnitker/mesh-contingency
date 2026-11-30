@@ -6,15 +6,17 @@ one you pick ([simplify.md](simplify.md)); next, NOAA Weather Radio (item 19)
 
 ## Where things stand
 
-Mesh Contingency 1.0 does one thing. It posts National Weather Service
-alerts for the counties you list to MeshCore's Public channel, and its
-admins can post there too (`alert`) and test it (`testalert`). The command
-machinery is its own library, `packages/mesh-commands`.
+Mesh Contingency's main job is posting National Weather Service alerts for
+the counties you list to MeshCore's Public channel (or one you pick). Its
+admins can post there too (`alert`), test it (`testalert`), advert the node
+(`advert`) and see how it's doing (`status`); anyone can ask it for the
+weather (`wx`). The command machinery is its own library,
+`packages/mesh-commands`.
 
 Everything earlier versions had is kept on the tag `archive/full-system` and
 the branch `archive/full` (commit 344769a). That covers:
 - users, the mailbox and email;
-- check-ins, `wx`, the node watch and backups;
+- check-ins, the node watch and backups (`wx` came back in 1.2.0);
 - the web and remote consoles, the phone and desktop apps;
 - items 1–18 and 20 of the old roadmap, with their plans and field-test
   results.
@@ -24,12 +26,13 @@ the branch `archive/full` (commit 344769a). That covers:
 | # | What | Status |
 |---|---|---|
 | 21 | Cut the system down to weather alerts on Public, plus the `mesh-commands` library | done: #143–#153, the wiki, released as 1.0.0; `[alerts] channel` added on the way (#153) |
+| 22 | Commands after 1.0: `advert` (1.1.0), `wx` for anyone and `status` for admins (1.2.0) | done: #155, #157, #158; `status` tried from an admin radio 2026-11-30 |
 | 19 | Alerts from NOAA Weather Radio (SAME headers), with no internet | planned: [weather-radio.md](weather-radio.md); the receiver settled (RTL-SDR Blog V4, ordered 2026-11-19); the other decisions left |
 | 9 | Field testing on real radios | paused, waiting on more radios. Its checks are for the old system and on the archive branch; the 1.0 checks are below |
 
-## Checks on the node for 1.0
+## Checks on the node
 
-These are tried on the live node after the release (step 8):
+These are tried on the live node after a release:
 - **Reboot:** reboot without logging in. The service starts by itself, and
   `help` from an admin radio is answered.
 - **Lost radio:** unplug the radio while the bot runs. Expect
@@ -39,6 +42,10 @@ These are tried on the live node after the release (step 8):
   radio, followed by the counties.
 - **`alert` and `testalert`** from an admin radio arrive on Public.
   `alert` from any other radio gets `unrecognized user or function`.
+- **`status`** from an admin radio comes back in one or two messages, with
+  the radio's model, uptime and battery (done for 1.2.0, 2026-11-30).
+- **`wx`** with a zipcode and with a county, from an admin radio and from a
+  radio that is only a contact, gets the weather there.
 - **A real NWS alert** for a watched county arrives on Public once, and
   isn't posted again after a restart.
 
