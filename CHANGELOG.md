@@ -5,6 +5,17 @@ What changed in each release of mesh-contingency. The format follows
 [Semantic Versioning](https://semver.org/) (before 1.0, a minor version could
 change how the bot is configured).
 
+## [Unreleased]
+
+### Added
+- The `wx` command is back: `wx <zipcode>`, `wx <county, ST>` or
+  `wx <NWS county code>` replies with the current conditions, the chance of
+  rain in the next 6 hours and any active alerts, in one message. The example
+  config lets anyone use it (`wx = { permission = "public" }`); like any new
+  command it starts disabled until `config.toml` lists it in `[commands]`.
+  A config that already lists `wx` no longer gets the "no longer exist"
+  warning.
+
 ## [1.1.0] - 2026-11-23
 
 An admin command to advert the node, and an advert when it starts.

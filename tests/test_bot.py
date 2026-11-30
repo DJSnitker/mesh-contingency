@@ -54,6 +54,7 @@ help = { permission = "admin" }
 alert = { permission = "admin" }
 testalert = { permission = "admin" }
 advert = { permission = "admin" }
+wx = { permission = "public" }
 """
 CONFIG = ADMINS + COMMANDS
 
@@ -172,7 +173,7 @@ class MainTest(unittest.IsolatedAsyncioTestCase):
         out = self.out.getvalue()
         self.assertIn("  admin commands (1 admin(s)): help, alert, testalert, advert\n", out)
         self.assertIn("  disabled commands (nobody): none\n", out)
-        self.assertNotIn("public commands", out)
+        self.assertIn("  public commands (anyone): wx\n", out)
         self.assertIn("Rate limits per sender and command: public 10/hour, user 30/hour, admin none", out)
         self.assertIn("Warning: no counties in [alerts] counties in config.toml, so no weather alerts will be "
                       "posted.", out)
@@ -417,7 +418,8 @@ class MainTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Warning: admins read from users.toml, which is otherwise no longer used: move them to "
                       "[admins] keys in config.toml.", self.out.getvalue())
         await self.radio.dm(ADMIN_KEY, "help")
-        self.assertEqual(self.replies(), ["commands: help, alert, testalert, advert. Send help <command> for usage"])
+        self.assertEqual(self.replies(),
+                         ["commands: help, alert, testalert, advert, wx. Send help <command> for usage"])
 
     async def test_an_old_users_file_beside_admins(self):
         await self.start(users='[admin]\nkeys = []\n')
@@ -425,7 +427,7 @@ class MainTest(unittest.IsolatedAsyncioTestCase):
                       self.out.getvalue())
 
     async def test_an_old_config_still_starts(self):
-        old = CONFIG.replace("[commands]\n", '[commands]\nwx = { permission = "public" }\n'
+        old = CONFIG.replace("[commands]\n", '[commands]\narea = { permission = "public" }\n'
                              'msg = { permission = "user" }\n') + (
             '\n[backup]\nto = "x"\n\n[watch]\nenabled = true\n\n[console]\nenabled = true\n\n'
             '[contacts]\nauto_add = ["chat"]\n\n[limits]\npublic_rate = "10/hour"\nemails_per_day = 50\n')
@@ -433,7 +435,7 @@ class MainTest(unittest.IsolatedAsyncioTestCase):
         out = self.out.getvalue()
         self.assertIn("Warning: config.toml has settings for removed features, ignored: [backup], [console], "
                       "[contacts], [watch], [limits] emails_per_day. Remove them (see config.example.toml).", out)
-        self.assertIn("Warning: [commands] lists commands that no longer exist, ignored: wx, msg.", out)
+        self.assertIn("Warning: [commands] lists commands that no longer exist, ignored: area, msg.", out)
         self.assertEqual(self.radio.manual_add_calls, [])  # [contacts] no longer changes the radio
         self.assertIn("Listening for direct messages", out)
 
@@ -573,7 +575,8 @@ class MainTest(unittest.IsolatedAsyncioTestCase):
         await self.start(contacts={})
         self.radio.stored[full_key(ADMIN_KEY)] = "Admin"
         await self.radio.dm(ADMIN_KEY, "help")
-        self.assertEqual(self.replies(), ["commands: help, alert, testalert, advert. Send help <command> for usage"])
+        self.assertEqual(self.replies(),
+                         ["commands: help, alert, testalert, advert, wx. Send help <command> for usage"])
 
     async def test_rate_limit_replies_once_then_stays_silent(self):
         await self.start(CONFIG + '\n[limits]\nadmin_rate = "2/hour"\n')
@@ -611,7 +614,7 @@ permission = "public"
     async def test_plugin_from_config(self):
         await self.start(CONFIG + self.PLUGINS)
         out = self.out.getvalue()
-        self.assertIn("  public commands (anyone): echo, slow, long_error\n", out)
+        self.assertIn("  public commands (anyone): wx, echo, slow, long_error\n", out)
         self.assertIn("Warning: Could not load missing (no_such_module_xyz:thing)", out)
         await self.radio.dm(STRANGER, "echo hi there")
         self.assertEqual(self.replies(), ["> hi there"])
@@ -645,8 +648,8 @@ permission = "public"
         await self.radio.dm(ADMIN_KEY, "help")
         await self.radio.dm(STRANGER, "help alert")
         self.assertEqual(self.replies(), [
-            "commands: help, echo, slow, long_error. Send help <command> for usage",
-            "commands: help, alert, testalert, advert, echo, slow, long_error. Send help <command> for usage",
+            "commands: help, wx, echo, slow, long_error. Send help <command> for usage",
+            "commands: help, alert, testalert, advert, wx, echo, slow, long_error. Send help <command> for usage",
             "help: no command alert"])
 
     # --- command failures
