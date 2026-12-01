@@ -187,14 +187,17 @@ async def channel_slot(radio, channel=PUBLIC_CHANNEL):
     return empty
 
 
-async def post(radio, slot, messages):
-    """Send messages to a channel slot, a little apart."""
+async def post(radio, slot, messages, conversations=None):
+    """Send messages to a channel slot, a little apart, and add each one sent
+    to conversations (the console's), if given."""
     for i, message in enumerate(messages):
         if i:
             await asyncio.sleep(SEND_GAP)
         res = await radio.commands.send_chan_msg(slot, message)
         if res.type == EventType.ERROR:
             raise RuntimeError(f"radio rejected channel message {i + 1} of {len(messages)}: {res.payload}")
+        if conversations is not None:
+            conversations.channel_sent(slot, message)
 
 
 def parse_county(text):
@@ -449,7 +452,7 @@ class AlertWatcher:
                     return 0
             for county, entries in new.items():
                 messages = format_alerts(county, [alert for _, _, alert in entries], message_limit(self.radio))
-                await post(self.radio, slot, messages)
+                await post(self.radio, slot, messages, getattr(self.state, "conversations", None))
                 # Only now, so alerts that couldn't be posted are tried again next round.
                 self.posted.update((key, until) for key, until, _ in entries)
                 sent += len(messages)
@@ -625,7 +628,7 @@ class AlertTest:
         Raises NoChannel."""
         slot = await channel_slot(self.radio, self.channel)
         messages = self.messages()
-        await post(self.radio, slot, messages)
+        await post(self.radio, slot, messages, getattr(self.state, "conversations", None))
         self.store.data["last_test"] = time.time()
         self.store.save()
         return slot, messages

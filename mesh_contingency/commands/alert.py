@@ -36,6 +36,6 @@ class AlertCommand(Command):
             slot = await channel_slot(self.radio, self.channel)
         except NoChannel as e:
             raise CommandError(f"{self.name}: {e}; nothing posted") from None
-        await post(self.radio, slot, [message])
+        await post(self.radio, slot, [message], getattr(self.ctx.extras.get("state"), "conversations", None))
         return CommandResult(console=f"Posted to {self.channel} (slot {slot}): {message}",
                              reply=f"{self.name}: posted to {self.channel}")

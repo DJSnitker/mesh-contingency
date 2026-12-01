@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mesh Console</title>
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <div class="title"><strong id="node">Mesh Contingency</strong><span class="sub">conversations on the radio</span></div>
+  <div id="status" class="status">Loading…</div>
+</header>
+<main class="layout">
+  <nav id="list" class="list" aria-label="Conversations"></nav>
+  <section class="chat" aria-live="polite">
+    <header class="chat-head">
+      <button id="back" class="back" type="button" aria-label="Back to conversations">‹</button>
+      <h1 id="chat-title">Pick a conversation</h1>
+    </header>
+    <ol id="messages" class="messages"></ol>
+    <p id="empty" class="empty">Messages heard since the bot started show here. Nothing is kept after a restart.</p>
+  </section>
+</main>
+</body>
+</html>
