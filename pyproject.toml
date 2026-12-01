@@ -27,6 +27,7 @@ Repository = "https://github.com/DJSnitker/mesh-contingency"
 
 [project.scripts]
 mesh-contingency = "mesh_contingency.bot:run"
+mesh-contingency-console = "mesh_contingency.web.launch:run"
 
 # Built-in commands, registered the same way a third-party package would.
 [project.entry-points."mesh_contingency.commands"]
@@ -36,6 +37,9 @@ testalert = "mesh_contingency.commands.testalert:TestAlertCommand"
 advert = "mesh_contingency.commands.advert:AdvertCommand"
 status = "mesh_contingency.commands.status:StatusCommand"
 wx = "mesh_contingency.commands.wx:WxCommand"
+
+[tool.setuptools.package-data]
+"mesh_contingency.web" = ["static/*"]
 
 [tool.setuptools.packages.find]
 include = ["mesh_contingency*"]

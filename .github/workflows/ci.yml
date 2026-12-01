@@ -97,9 +97,11 @@ jobs:
           import glob, zipfile
           wheel = zipfile.ZipFile(glob.glob("dist/mesh_contingency-*.whl")[0])
           names = wheel.namelist()
-          for gone in ("web/", "bible/", "commands/area.py"):
+          for gone in ("web/api.py", "web/remote.py", "bible/", "commands/area.py"):
               assert not any(n.startswith(f"mesh_contingency/{gone}") for n in names), f"{gone} was removed"
           assert "mesh_contingency/commands/wx.py" in names, "wx.py is missing"
+          for page in ("index.html", "app.js", "app.css"):
+              assert f"mesh_contingency/web/static/{page}" in names, f"the console's {page} is missing"
           for secret in ("config.toml", "users.toml"):
               assert not any(n.endswith(secret) for n in names), f"{secret} must never be packaged"
           for moved in ("api.py", "registry.py", "commands/help.py"):
@@ -120,6 +122,7 @@ jobs:
         working-directory: /tmp
         run: |
           /tmp/venv/bin/mesh-contingency --help
+          /tmp/venv/bin/mesh-contingency-console --help
           /tmp/venv/bin/python - <<'EOF'
           import asyncio
           import os

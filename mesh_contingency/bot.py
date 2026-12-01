@@ -2,7 +2,9 @@
 [alerts] channel names another), and
 answer the admins' direct-message commands, through a companion radio on USB.
 
-Channel messages are ignored; commands come only by direct message.
+Commands come only by direct message. With [console] enabled, the bot also
+keeps the radio's conversations in memory and serves them, read only, to a
+browser on this computer (mesh-contingency-console).
 """
 
 import argparse
@@ -19,7 +21,7 @@ from mesh_commands.limits import wait_text
 from mesh_commands.output import SafeOutput
 from meshcore import EventType, MeshCore
 
-from .alerts import AlertTest, AlertWatcher, NoChannel, channel_slot, load_alert_test, load_alerts
+from .alerts import AlertTest, AlertWatcher, NoChannel, channel_slot, load_alert_test, load_alerts, read_channels
 from .config import channel_settings, load_admins, load_commands, load_config, retired_settings
 from .console import (
     ADVERTS_FILE,
@@ -32,7 +34,10 @@ from .console import (
     watch_console,
 )
 from .contacts import add_admins
+from .conversations import Conversations
 from .state import State, duration
+from .web import load_console
+from .web.server import ConsoleServer
 
 # config.toml in the project folder (the parent of this package).
 DEFAULT_CONFIG = Path(__file__).resolve().parent.parent / "config.toml"
@@ -115,6 +120,7 @@ async def _main():
     alert_settings = load_alerts(config)
     test_settings = load_alert_test(config)
     registry = load_commands(config)
+    console_settings = load_console(config)
     for warning in [retired_settings(config), channel_settings(config), *admin_warnings]:
         if warning:
             print(f"Warning: {warning}")
@@ -142,7 +148,12 @@ async def _main():
 
     # The state files (the alerts posted, the advert times), next to config.toml.
     state = State(args.config.resolve().parent)
-    commands = registry.build(mc, roles, link.send_later, extras={"state": state})
+    conversations = None
+    send, send_later = link.send, link.send_later
+    if console_settings.enabled:
+        conversations = state.conversations = Conversations(node_name=mc.self_info.get("name") or "this node")
+        send, send_later = logged_sends(link, conversations)
+    commands = registry.build(mc, roles, send_later, extras={"state": state})
     for level in LEVELS[:-1]:
         names = [c.name for c in commands.values() if c.permission == level]
         if names:
@@ -209,6 +220,19 @@ async def _main():
     if test_settings.weekly:
         print(f"Weekly alert test: {alert_test.describe()}.")
         tasks.append(asyncio.create_task(alert_test.run()))
+    console = None
+    if conversations is not None:
+        await name_channels(mc, conversations)
+        listen_for_console(mc, conversations, link)
+        console = ConsoleServer(console_settings.port, conversations.snapshot, state.data_dir)
+        try:
+            await console.start()
+        except OSError as e:
+            print(f"Warning: the console couldn't listen on 127.0.0.1:{console_settings.port} "
+                  f"({e.strerror or e}); running without it. Set another [console] port.")
+            console = None
+        else:
+            print(f"Console on http://127.0.0.1:{console.port}: open it with mesh-contingency-console.")
     stop_console = watch_console(loop, lambda line: link.in_background(run_console_command(mc, line, advert_times)))
     if stop_console:
         print("Type help for console commands (advert, advert flood, contacts).")
@@ -231,7 +255,7 @@ async def _main():
     with contextlib.suppress(NotImplementedError):  # not on Windows
         loop.add_signal_handler(signal.SIGTERM, stopping.set)
     mc.subscribe(EventType.DISCONNECTED, on_disconnect)
-    link.listen(Dispatcher(commands, roles, link.send, registry.disabled))
+    link.listen(Dispatcher(commands, roles, send, registry.disabled))
     await mc.start_auto_message_fetching()
 
     try:
@@ -241,6 +265,8 @@ async def _main():
             task.cancel()
         if stop_console:
             stop_console()
+        if console is not None:
+            await console.stop()
         with contextlib.suppress(AttributeError, NotImplementedError):
             loop.remove_signal_handler(signal.SIGUSR1)
             loop.remove_signal_handler(signal.SIGTERM)
@@ -254,6 +280,52 @@ async def _main():
         return 1
     print("Stopped.")
     return 0
+
+
+def logged_sends(link, conversations):
+    """link.send and link.send_later, adding each direct message to
+    conversations as it's handed to the radio."""
+    def note(key, text):
+        contact = link.mc.get_contact_by_key_prefix(key)
+        conversations.direct_sent(key, text, (contact or {}).get("adv_name"))
+
+    async def send(key, text, what="reply"):
+        note(key, text)
+        await link.send(key, text, what=what)
+
+    def send_later(key, text, what="notice"):
+        note(key, text)
+        link.send_later(key, text, what=what)
+
+    return send, send_later
+
+
+async def name_channels(mc, conversations):
+    """Learn the names of the radio's channel slots, for the console."""
+    try:
+        slots = await asyncio.wait_for(read_channels(mc), RADIO_SECONDS * 2)
+    except Exception:
+        return
+    conversations.channel_names = {slot: name or f"slot {slot}" for slot, (name, key) in enumerate(slots)
+                                   if name or any(key)}
+
+
+def listen_for_console(mc, conversations, link):
+    """Keep the channel messages and the direct messages the radio receives
+    in conversations. Call before link.listen, so a message is kept before
+    its reply."""
+    async def on_channel(event):
+        conversations.channel_heard(event.payload or {})
+        if (event.payload or {}).get("channel_idx") not in conversations.channel_names:
+            link.in_background(name_channels(mc, conversations))  # a channel added since startup
+
+    async def on_direct(event):
+        payload = event.payload or {}
+        contact = mc.get_contact_by_key_prefix(payload.get("pubkey_prefix", ""))
+        conversations.direct_heard(payload, (contact or {}).get("adv_name"))
+
+    mc.subscribe(EventType.CHANNEL_MSG_RECV, on_channel)
+    mc.subscribe(EventType.CONTACT_MSG_RECV, on_direct)
 
 
 def run():

@@ -4,9 +4,12 @@ import io
 import json
 import os
 import signal
+import socket
 import tempfile
 import time
 import unittest
+import urllib.error
+import urllib.request
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -17,6 +20,7 @@ from mesh_commands.testing import FakeMeshCore, event, full_key, make_contact
 from meshcore import EventType
 
 from mesh_contingency import bot
+from mesh_contingency.web.launch import NoRedirect
 
 
 async def echo(text, sender, ctx):
@@ -43,6 +47,12 @@ class BrokenStart(Command):
 
 
 # Key prefixes, as direct messages carry them; the config holds full_key(prefix).
+def free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
 ADMIN_KEY = "adadadadadad"  # an admin
 DANA = "d0d0d0d0d0d0"  # in contacts, not an admin
 STRANGER = "ffeeddccbbaa"  # in contacts, not an admin
@@ -163,6 +173,74 @@ class MainTest(unittest.IsolatedAsyncioTestCase):
                 return
             await asyncio.sleep(0.01)
         self.fail(f"never printed {text!r}")
+
+    # --- the console
+
+    async def fetch_conversations(self):
+        """The console's /api/conversations, through the link in console.url."""
+        url = (self.folder / "console.url").read_text().strip()
+
+        def fetch():
+            opener = urllib.request.build_opener(NoRedirect)
+            try:
+                opener.open(url, timeout=5)
+            except urllib.error.HTTPError as e:
+                cookie = e.headers["Set-Cookie"].split(";")[0]
+                e.close()
+            req = urllib.request.Request(url.split("?")[0] + "api/conversations", headers={"Cookie": cookie})
+            with urllib.request.urlopen(req, timeout=5) as res:
+                return json.load(res)
+
+        return await asyncio.to_thread(fetch)
+
+    async def test_the_console_shows_channels_and_direct_messages(self):
+        port = free_port()
+        self.radio = FakeMeshCore({DANA: "Dana", ADMIN_KEY: "Admin", STRANGER: "Stranger"})
+        self.radio.channels[1] = ("#wx-test", bytes(range(16)))
+        await self.start(CONFIG + f"\n[console]\nenabled = true\nport = {port}\n", radio=self.radio)
+        self.assertIn(f"Console on http://127.0.0.1:{port}: open it with mesh-contingency-console.",
+                      self.out.getvalue())
+        self.assertNotIn("key=", self.out.getvalue())  # the key stays in console.url, out of the log
+        await self.radio.deliver(EventType.CHANNEL_MSG_RECV, {"channel_idx": 0, "text": "Sam: anyone up?",
+                                                              "path_len": 2, "SNR": 6.25})
+        await self.radio.dm(ADMIN_KEY, "alert Shelter open")
+        data = await self.fetch_conversations()
+        self.assertEqual(data["node"], "test-node")
+        self.assertEqual([(c["slot"], c["name"]) for c in data["channels"]], [(0, "Public"), (1, "#wx-test")])
+        self.assertEqual([(m["sender"], m["text"], m["own"], m["hops"]) for m in data["channels"][0]["messages"]],
+                         [("Sam", "anyone up?", False, 2), ("test-node", "Shelter open", True, None)])
+        (direct,) = data["direct"]
+        self.assertEqual(direct["name"], "Admin")
+        self.assertEqual([(m["text"], m["own"]) for m in direct["messages"]],
+                         [("alert Shelter open", False), ("alert: posted to Public", True)])
+        await self.stop()
+        self.assertFalse((self.folder / "console.url").exists())
+
+    async def test_a_channel_added_later_gets_its_name(self):
+        port = free_port()
+        await self.start(CONFIG + f"\n[console]\nenabled = true\nport = {port}\n")
+        self.radio.channels[2] = ("#later", bytes(range(16)))
+        await self.radio.deliver(EventType.CHANNEL_MSG_RECV, {"channel_idx": 2, "text": "Sam: hi"})
+        for _ in range(50):
+            data = await self.fetch_conversations()
+            if any(c["name"] == "#later" for c in data["channels"]):
+                break
+            await asyncio.sleep(0.01)
+        self.assertEqual([c["name"] for c in data["channels"]], ["Public", "#later"])
+
+    async def test_without_the_console_nothing_is_kept(self):
+        await self.start()
+        self.assertNotIn(EventType.CHANNEL_MSG_RECV, self.radio.handlers)
+        self.assertFalse((self.folder / "console.url").exists())
+
+    async def test_a_taken_port_leaves_the_console_off(self):
+        with socket.socket() as taken:
+            taken.bind(("127.0.0.1", 0))
+            taken.listen()
+            port = taken.getsockname()[1]
+            await self.start(CONFIG + f"\n[console]\nenabled = true\nport = {port}\n")
+        self.assertIn(f"Warning: the console couldn't listen on 127.0.0.1:{port}", self.out.getvalue())
+        self.assertIn("Listening for direct messages", self.out.getvalue())
 
     # --- startup and shutdown
 
@@ -430,12 +508,13 @@ class MainTest(unittest.IsolatedAsyncioTestCase):
     async def test_an_old_config_still_starts(self):
         old = CONFIG.replace("[commands]\n", '[commands]\narea = { permission = "public" }\n'
                              'msg = { permission = "user" }\n') + (
-            '\n[backup]\nto = "x"\n\n[watch]\nenabled = true\n\n[console]\nenabled = true\n\n'
+            '\n[backup]\nto = "x"\n\n[watch]\nenabled = true\n\n[console]\nremote = true\n\n'
             '[contacts]\nauto_add = ["chat"]\n\n[limits]\npublic_rate = "10/hour"\nemails_per_day = 50\n')
         await self.start(old)
         out = self.out.getvalue()
-        self.assertIn("Warning: config.toml has settings for removed features, ignored: [backup], [console], "
-                      "[contacts], [watch], [limits] emails_per_day. Remove them (see config.example.toml).", out)
+        self.assertIn("Warning: config.toml has settings for removed features, ignored: [backup], "
+                      "[contacts], [watch], [limits] emails_per_day, [console] remote. Remove them (see "
+                      "config.example.toml).", out)
         self.assertIn("Warning: [commands] lists commands that no longer exist, ignored: area, msg.", out)
         self.assertEqual(self.radio.manual_add_calls, [])  # [contacts] no longer changes the radio
         self.assertIn("Listening for direct messages", out)

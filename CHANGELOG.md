@@ -5,6 +5,24 @@ What changed in each release of mesh-contingency. The format follows
 [Semantic Versioning](https://semver.org/) (before 1.0, a minor version could
 change how the bot is configured).
 
+## [Unreleased]
+
+### Added
+- The console is back, as a simple read-only page of the radio's
+  conversations: every channel on the radio, with the node's own posts, and
+  the direct messages people send the node, with its replies.
+  `mesh-contingency-console` opens it in a browser on the node's computer.
+  Turn it on with `[console] enabled = true` (it's off by default). It
+  listens on 127.0.0.1 only, behind a key made at each start (in
+  `console.url`). Messages are kept in memory only, the newest 200 per
+  conversation; nothing is written to disk or the log. It needs no extra
+  packages.
+
+### Changed
+- `[console]` is no longer a removed section: `enabled` and `port` work
+  again. Its old remote-console settings (`remote`, `remote_port`, `host`,
+  `cert`, `key`) are ignored, with the warning for removed settings.
+
 ## [1.2.0] - 2026-11-30
 
 The `wx` weather command is back, for anyone, and a `status` command for admins.

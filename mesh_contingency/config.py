@@ -21,13 +21,15 @@ from pathlib import Path
 
 from mesh_commands import Limits, Registry
 
+from .web import OLD_CONSOLE_KEYS
+
 KEY_RE = re.compile(r"[0-9a-f]{64}")
 ADMINS_KEYS = {"keys"}
 OLD_USERS_FILE = "users.toml"
 # Sections of features removed in 1.0.
-RETIRED_SECTIONS = ("backup", "console", "contacts", "directory", "watch")
+RETIRED_SECTIONS = ("backup", "contacts", "directory", "watch")
 # Settings removed from sections that are still used.
-RETIRED_SETTINGS = {"limits": ("emails_per_day", "emails_per_day_total")}
+RETIRED_SETTINGS = {"limits": ("emails_per_day", "emails_per_day_total"), "console": OLD_CONSOLE_KEYS}
 # Commands removed in 1.0 (rename long before): a config that still lists
 # them gets one warning rather than failing to start.
 RETIRED_COMMANDS = frozenset({

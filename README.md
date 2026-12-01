@@ -33,9 +33,11 @@ companion radio on a Linux computer's USB port:
   their own radios.
 - Anyone can direct-message it `wx` and a zipcode or county for the
   weather there now.
+- On its own computer, `mesh-contingency-console` shows the radio's
+  conversations in a browser: its channels and the direct messages to it.
 
-Earlier versions did much more: users, a mailbox, email, check-ins, a web
-console, and phone and desktop apps. All of it is kept on the git tag
+Earlier versions did much more: users, a mailbox, email, check-ins, a full
+web console, and phone and desktop apps. All of it is kept on the git tag
 `archive/full-system`; [CHANGELOG.md](CHANGELOG.md) lists what went.
 
 ## Install
@@ -195,6 +197,33 @@ advert = { permission = "admin" }
 status = { permission = "admin" }
 wx = { permission = "public" }
 ```
+
+## Console
+
+A read-only page, in a browser on the node's own computer, of the radio's
+conversations: every channel on the radio (Public and any others), with the
+node's own posts, and the direct messages people send the node with its
+replies. Turn it on in `config.toml`, then restart:
+
+```toml
+[console]
+enabled = true
+port = 8737    # on 127.0.0.1 only
+```
+
+Then run `mesh-contingency-console`. It checks the bot answers and opens the
+page in your browser; `--print` shows the link instead. The page refreshes
+every few seconds and marks conversations with new messages.
+
+- **Only this computer.** The bot listens on 127.0.0.1 only. Each start makes
+  a new key; the link with it is in `console.url` next to `config.toml`
+  (readable only by you), so other accounts on the computer can't read it.
+  After a restart, run `mesh-contingency-console` again.
+- **Nothing is saved.** The newest 200 messages of each conversation are
+  kept in memory from when the bot starts; a restart forgets them. They're
+  never written to disk or the log.
+- **It only reads.** You can't send from it; use your radio, or `alert`.
+- The radio only hands over channel messages for the channels in its slots.
 
 ## Update
 
