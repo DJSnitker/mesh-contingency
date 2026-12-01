@@ -5,7 +5,9 @@ What changed in each release of mesh-contingency. The format follows
 [Semantic Versioning](https://semver.org/) (before 1.0, a minor version could
 change how the bot is configured).
 
-## [Unreleased]
+## [1.3.0] - 2026-12-01
+
+The console is back, as a read-only page of the radio's conversations.
 
 ### Added
 - The console is back, as a simple read-only page of the radio's
@@ -941,6 +943,7 @@ release.
 6. Optionally, run it as a service: see "Running as a systemd Service on
    Linux" in the wiki.
 
+[1.3.0]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v1.3.0
 [1.2.0]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v1.2.0
 [1.1.0]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v1.1.0
 [1.0.0]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v1.0.0
