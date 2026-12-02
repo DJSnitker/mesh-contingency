@@ -5,7 +5,10 @@ What changed in each release of mesh-contingency. The format follows
 [Semantic Versioning](https://semver.org/) (before 1.0, a minor version could
 change how the bot is configured).
 
-## [Unreleased]
+## [1.4.0] - 2026-12-02
+
+`wx` tells more: when alerts end, what it feels like, humidity, poor visibility
+and the forecast.
 
 ### Added
 - `wx` tells more, in the same one message: when each alert ends
@@ -954,6 +957,7 @@ release.
 6. Optionally, run it as a service: see "Running as a systemd Service on
    Linux" in the wiki.
 
+[1.4.0]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v1.4.0
 [1.3.0]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v1.3.0
 [1.2.0]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v1.2.0
 [1.1.0]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v1.1.0

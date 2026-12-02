@@ -1,8 +1,8 @@
 # Roadmap
 
-Status: 1.3.0 released (2026-12-01: a read-only console of the radio's conversations; 1.2.0 on 2026-11-30: `wx` for anyone and `status` for admins; 1.1.0 and 1.0.0 on 2026-11-23): weather alerts on the Public channel, or
+Status: 1.4.0 released (2026-12-02: `wx` gives alert end times, feels like, humidity, poor visibility and the forecast; 1.3.0 on 2026-12-01: a read-only console of the radio's conversations; 1.2.0 on 2026-11-30: `wx` for anyone and `status` for admins; 1.1.0 and 1.0.0 on 2026-11-23): weather alerts on the Public channel, or
 one you pick ([simplify.md](simplify.md)); next, NOAA Weather Radio (item 19)
-· Updated 2026-12-01
+· Updated 2026-12-02
 
 ## Where things stand
 
@@ -28,7 +28,7 @@ the branch `archive/full` (commit 344769a). That covers:
 | # | What | Status |
 |---|---|---|
 | 21 | Cut the system down to weather alerts on Public, plus the `mesh-commands` library | done: #143–#153, the wiki, released as 1.0.0; `[alerts] channel` added on the way (#153) |
-| 22 | Commands after 1.0: `advert` (1.1.0), `wx` for anyone and `status` for admins (1.2.0) | done: #155, #157, #158; `status` tried from an admin radio 2026-11-30 |
+| 22 | Commands after 1.0: `advert` (1.1.0), `wx` for anyone and `status` for admins (1.2.0), more in `wx` (1.4.0) | done: #155, #157, #158, #163; `status` tried from an admin radio 2026-11-30, the new `wx` 2026-12-02 |
 | 23 | A read-only console of the radio's conversations: channels and DMs to the node, on 127.0.0.1 | done: #161, released as 1.3.0; running on the node since 2026-12-01 |
 | 19 | Alerts from NOAA Weather Radio (SAME headers), with no internet | planned: [weather-radio.md](weather-radio.md); the receiver settled (RTL-SDR Blog V4, ordered 2026-11-19); the other decisions left |
 | 9 | Field testing on real radios | paused, waiting on more radios. Its checks are for the old system and on the archive branch; the 1.0 checks are below |
