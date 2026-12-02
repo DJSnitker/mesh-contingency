@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mesh-contingency"
-version = "1.3.0"
-description = "MeshCore bot that posts National Weather Service alerts to the Public channel, with admin commands to post, test and check on it, a weather lookup for anyone, and a read-only console of the radio's conversations"
+version = "1.4.1"
+description = "MeshCore bot that posts National Weather Service alerts to the Public channel, with admin commands to post, test and check on it, a weather report and forecast for anyone, and a read-only console of the radio's conversations"
 readme = "README.md"
 license = "LicenseRef-Proprietary"
 license-files = ["LICENSE"]
