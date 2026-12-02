@@ -16,6 +16,8 @@ TIMEOUT = 10
 MAX_STATIONS = 3
 # Hours of the hourly forecast to scan for the chance of precipitation.
 POP_HOURS = 6
+# How many forecast periods (today, tonight, ...) wx gives.
+FORECAST_PERIODS = 2
 
 
 def _get_json(url):
@@ -37,6 +39,10 @@ def c_to_f(c):
 
 def kmh_to_mph(kmh):
     return None if kmh is None else kmh * 0.621371
+
+
+def m_to_mi(m):
+    return None if m is None else m / 1609.344
 
 
 def mm_to_in(mm):
@@ -83,6 +89,20 @@ def precip_chance(hourly_url):
     chances = [value(p, "probabilityOfPrecipitation") for p in periods]
     chances = [c for c in chances if c is not None]
     return max(chances) if chances else None
+
+
+def forecast(forecast_url):
+    """The next FORECAST_PERIODS forecast periods, each {"name", "temp",
+    "unit", "short", "wind"}, or [] when the forecast can't be had."""
+    if not forecast_url:
+        return []
+    try:
+        periods = _get_json(forecast_url)["properties"]["periods"][:FORECAST_PERIODS]
+        return [{"name": p["name"], "temp": p.get("temperature"), "unit": p.get("temperatureUnit") or "F",
+                 "short": p.get("shortForecast") or "", "wind": f"{p.get('windSpeed') or ''} "
+                 f"{p.get('windDirection') or ''}".strip()} for p in periods]
+    except (OSError, KeyError, TypeError, ValueError):  # flaky like the hourly forecast; it's optional
+        return []
 
 
 def active_alerts(lat, lon):
@@ -143,10 +163,11 @@ def check_zip(zipcode):
 
 
 def _weather_at(lat, lon):
-    """The station, latest observation and precip chance nearest a point."""
+    """The station, latest observation, precip chance and forecast nearest a point."""
     point = _get_json(f"{NWS_API}/points/{lat:.4f},{lon:.4f}")["properties"]
     station, obs = latest_observation(point["observationStations"])
-    return {"station": station, "obs": obs, "pop": precip_chance(point["forecastHourly"])}
+    return {"station": station, "obs": obs, "pop": precip_chance(point["forecastHourly"]),
+            "forecast": forecast(point.get("forecast"))}
 
 
 def fetch_weather(zipcode):
