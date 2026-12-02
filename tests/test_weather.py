@@ -154,6 +154,34 @@ class PrecipChanceTest(unittest.TestCase):
             self.assertIsNone(weather.precip_chance(self.URL))
 
 
+FORECAST_PERIOD = {"name": "Tonight", "temperature": 58, "temperatureUnit": "F", "windSpeed": "5 to 20 mph",
+                   "windDirection": "SSW", "shortForecast": "Rain Showers", "detailedForecast": "..."}
+FORECAST = {"name": "Tonight", "temp": 58, "unit": "F", "short": "Rain Showers", "wind": "5 to 20 mph SSW"}
+
+
+class ForecastTest(unittest.TestCase):
+    URL = "https://api.weather.gov/gridpoints/X/1,1/forecast"
+
+    def test_first_periods(self):
+        periods = [FORECAST_PERIOD] * (weather.FORECAST_PERIODS + 2)
+        api = FakeApi({self.URL: {"properties": {"periods": periods}}})
+        with mock.patch("mesh_contingency.weather._get_json", api):
+            self.assertEqual(weather.forecast(self.URL), [FORECAST] * weather.FORECAST_PERIODS)
+
+    def test_missing_fields(self):
+        api = FakeApi({self.URL: {"properties": {"periods": [{"name": "Today"}]}}})
+        with mock.patch("mesh_contingency.weather._get_json", api):
+            self.assertEqual(weather.forecast(self.URL),
+                             [{"name": "Today", "temp": None, "unit": "F", "short": "", "wind": ""}])
+
+    def test_empty_on_errors_or_no_url(self):
+        self.assertEqual(weather.forecast(None), [])
+        for failure in (http_error(500), urllib.error.URLError("down"), TimeoutError("read timed out"),
+                        {"unexpected": 1}, {"properties": {"periods": [{}]}}):
+            with mock.patch("mesh_contingency.weather._get_json", FakeApi({self.URL: failure})):
+                self.assertEqual(weather.forecast(self.URL), [])
+
+
 class ActiveAlertsTest(unittest.TestCase):
     def test_returns_alert_properties_for_point(self):
         url = f"{weather.NWS_API}/alerts/active?point=25.7743,-80.1937"
@@ -177,13 +205,16 @@ class FetchWeatherTest(unittest.TestCase):
     def test_assembles_full_result(self):
         stations = "https://api.weather.gov/gridpoints/MFL/1,1/stations"
         hourly = "https://api.weather.gov/gridpoints/MFL/1,1/forecast/hourly"
+        daily = "https://api.weather.gov/gridpoints/MFL/1,1/forecast"
         api = FakeApi({
             weather.ZIP_API: ZIP_RESPONSE,
             f"{weather.NWS_API}/points/25.7743,-80.1937": {
-                "properties": {"observationStations": stations, "forecastHourly": hourly}},
+                "properties": {"observationStations": stations, "forecastHourly": hourly,
+                               "forecast": daily}},
             stations: {"features": [station("KMIA", "Miami Intl")]},
             f"{weather.NWS_API}/stations/KMIA/": observation(28.0),
             hourly: {"properties": {"periods": [{"probabilityOfPrecipitation": {"value": 20}}]}},
+            daily: {"properties": {"periods": [FORECAST_PERIOD]}},
             f"{weather.NWS_API}/alerts/": {"features": [{"properties": {"event": "Rip Current Statement"}}]},
         })
         with mock.patch("mesh_contingency.weather._get_json", api):
@@ -193,6 +224,7 @@ class FetchWeatherTest(unittest.TestCase):
         self.assertEqual(wx["station"], "Miami Intl")
         self.assertEqual(weather.value(wx["obs"], "temperature"), 28.0)
         self.assertEqual(wx["pop"], 20)
+        self.assertEqual(wx["forecast"], [FORECAST])
         self.assertEqual(wx["alerts"], [{"event": "Rip Current Statement"}])
 
 
@@ -203,14 +235,17 @@ class FetchCountyWeatherTest(unittest.TestCase):
         square = [[-100.0, 32.0], [-99.0, 32.0], [-99.0, 33.0], [-100.0, 33.0]]
         stations = "https://api.weather.gov/gridpoints/SJT/1,1/stations"
         hourly = "https://api.weather.gov/gridpoints/SJT/1,1/forecast/hourly"
+        daily = "https://api.weather.gov/gridpoints/SJT/1,1/forecast"
         api = FakeApi({
             self.ZONE: {"properties": {"id": "TXC441", "name": "Taylor", "state": "TX"},
                         "geometry": {"type": "Polygon", "coordinates": [square]}},
             f"{weather.NWS_API}/points/32.5000,-99.5000": {
-                "properties": {"observationStations": stations, "forecastHourly": hourly}},
+                "properties": {"observationStations": stations, "forecastHourly": hourly,
+                               "forecast": daily}},
             stations: {"features": [station("KABI", "Abilene Regional")]},
             f"{weather.NWS_API}/stations/KABI/": observation(18.0),
             hourly: {"properties": {"periods": [{"probabilityOfPrecipitation": {"value": 40}}]}},
+            daily: {"properties": {"periods": [FORECAST_PERIOD]}},
             f"{weather.NWS_API}/alerts/active?zone=TXC441": {"features": [{"properties": {"event": "Flood Watch"}}]},
         })
         with mock.patch("mesh_contingency.weather._get_json", api):
@@ -220,6 +255,7 @@ class FetchCountyWeatherTest(unittest.TestCase):
         self.assertEqual(wx["station"], "Abilene Regional")
         self.assertEqual(weather.value(wx["obs"], "temperature"), 18.0)
         self.assertEqual(wx["pop"], 40)
+        self.assertEqual(wx["forecast"], [FORECAST])
         self.assertEqual(wx["alerts"], [{"event": "Flood Watch"}])
 
     def test_unknown_code(self):

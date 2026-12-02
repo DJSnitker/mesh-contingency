@@ -1,3 +1,4 @@
+import datetime
 import unittest
 from unittest import mock
 
@@ -16,9 +17,19 @@ def obs(**fields):
     return out
 
 
-def wx(observation=None, pop=None, alerts=(), where="12345"):
+def wx(observation=None, pop=None, alerts=(), where="12345", forecast=()):
     return {"where": where, "place": "Town, ST", "station": "Town Airport",
-            "obs": observation, "pop": pop, "alerts": list(alerts)}
+            "obs": observation, "pop": pop, "alerts": list(alerts), "forecast": list(forecast)}
+
+
+def period(name, temp, short, wind="10 mph S"):
+    return {"name": name, "temp": temp, "unit": "F", "short": short, "wind": wind}
+
+
+TODAY = period("Today", 76, "Mostly Sunny")
+TONIGHT = period("Tonight", 58, "Rain Showers", "5 to 20 mph SSW")
+# Tuesday 2026-12-01, 2PM Central.
+NOW = datetime.datetime(2026, 12, 1, 14, 0, tzinfo=datetime.timezone(datetime.timedelta(hours=-6)))
 
 
 STORMY = obs(text="Heavy Rain", temperature=20, windSpeed=40, windDirection=200,
@@ -62,7 +73,7 @@ class ParseWhereTest(unittest.TestCase):
 class FormatShortTest(unittest.TestCase):
     def test_temperature_and_wind(self):
         reply = format_short(wx(STORMY, pop=90))
-        self.assertEqual(reply, "12345 Heavy Rain, 0.31in/hr, 90% precip 6h | 68F S25mph G43")
+        self.assertEqual(reply, "12345 Heavy Rain, 0.31in/hr, 90% precip 6h | 68F S25mph G43 90%RH")
 
     def test_alerts_come_first_and_are_deduplicated(self):
         alerts = [{"event": "Flood Warning"}, {"event": "Flood Warning"}, {"event": "Wind Advisory"}, {}]
@@ -94,6 +105,50 @@ class FormatShortTest(unittest.TestCase):
         reply = format_short(wx(obs(text="Clear", temperature=15), pop=0, where="Taylor, TX"))
         self.assertEqual(reply, "Taylor, TX Clear, 0% precip 6h | 59F")
 
+    def test_forecast_periods_come_last(self):
+        reply = format_short(wx(obs(text="Clear", temperature=13, windSpeed=22, windDirection=180,
+                                    relativeHumidity=94), pop=0, where="79601", forecast=[TODAY, TONIGHT]))
+        self.assertEqual(reply, "79601 Clear, 0% precip 6h | 55F S14mph 94%RH | Today 76F Mostly Sunny | "
+                                "Tonight 58F Rain Showers")
+
+    def test_forecast_dropped_before_anything_else(self):
+        alerts = [{"event": e} for e in ("Flood Warning", "Severe Thunderstorm Warning", "Wind Advisory")]
+        reply = format_short(wx(STORMY, pop=90, alerts=alerts, forecast=[TODAY, TONIGHT]))
+        self.assertIn("68F", reply)
+        self.assertNotIn("Tonight", reply)
+        self.assertLessEqual(len(reply), MAX_REPLY_LEN)
+
+    def test_alert_end_times(self):
+        alerts = [
+            {"event": "Tornado Warning", "ends": "2026-12-01T18:15:00-06:00"},
+            {"event": "Flood Watch", "ends": None, "expires": "2026-12-01T21:00:00-06:00"},
+            {"event": "Flood Watch", "ends": "2026-12-03T06:00:00-06:00"},  # the latest of an event's
+            {"event": "Wind Advisory", "ends": "soon"},  # not a time
+        ]
+        reply = format_short(wx(None, alerts=alerts), now=NOW)
+        self.assertEqual(reply, "12345 ALERT: Tornado Warning til 6:15PM; Flood Watch til Thu 6AM; Wind Advisory "
+                                "| no current obs")
+
+    def test_alert_end_time_is_in_the_alerts_own_zone(self):
+        # 8PM Tuesday in Texas is already Wednesday in UTC; the alert ends 9PM Tuesday there.
+        evening = (NOW + datetime.timedelta(hours=6)).astimezone(datetime.UTC)
+        alert = {"event": "Heat Advisory", "ends": "2026-12-01T21:00:00-06:00"}
+        self.assertIn("Heat Advisory til 9PM |", format_short(wx(None, alerts=[alert]), now=evening))
+
+    def test_feels_like_only_when_different(self):
+        self.assertIn("80F (feels 88F)", format_short(wx(obs(temperature=26.7, heatIndex=31))))
+        self.assertIn("21F (feels 9F)", format_short(wx(obs(temperature=-6.1, windChill=-12.8))))
+        self.assertNotIn("feels", format_short(wx(obs(temperature=26.7, heatIndex=27.2))))
+        self.assertNotIn("feels", format_short(wx(obs(temperature=10))))
+
+    def test_calm(self):
+        self.assertEqual(format_short(wx(obs(temperature=15, windSpeed=0, windDirection=None))), "12345 59F calm")
+
+    def test_visibility_only_when_poor(self):
+        self.assertIn("59F vis 0.5mi", format_short(wx(obs(temperature=15, visibility=805))))
+        self.assertIn("59F vis 2mi", format_short(wx(obs(temperature=15, visibility=3219))))
+        self.assertNotIn("vis", format_short(wx(obs(temperature=15, visibility=16090))))
+
     def test_reply_is_ascii(self):
         format_short(wx(STORMY, pop=90)).encode("ascii")
 
@@ -110,6 +165,12 @@ class FormatReportTest(unittest.TestCase):
                          "Alerts (1):", "- Flood Warning [Severe]", "start -> end",
                          "Flood Warning until tonight"):
             self.assertIn(expected, report)
+
+    def test_visibility_and_forecast(self):
+        report = format_report(wx(obs(temperature=15, visibility=16090), forecast=[TODAY, TONIGHT]))
+        self.assertIn("Visibility: 10.0 mi", report)
+        self.assertIn("Today: 76F, Mostly Sunny, wind 10 mph S", report)
+        self.assertIn("Tonight: 58F, Rain Showers, wind 5 to 20 mph SSW", report)
 
     def test_feels_like_uses_heat_index_or_wind_chill(self):
         self.assertIn("Feels like: 95F", format_report(wx(obs(temperature=30, heatIndex=35))))

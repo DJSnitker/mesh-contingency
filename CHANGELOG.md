@@ -5,6 +5,17 @@ What changed in each release of mesh-contingency. The format follows
 [Semantic Versioning](https://semver.org/) (before 1.0, a minor version could
 change how the bot is configured).
 
+## [Unreleased]
+
+### Added
+- `wx` tells more, in the same one message: when each alert ends
+  (`Tornado Warning til 6:15PM`), what it feels like when the heat index or
+  wind chill is 3F or more off, the humidity, the visibility when it's
+  under 3 miles, and the forecast for the next two periods
+  (`Today 76F Mostly Sunny | Tonight 58F Rain Showers`). The forecast is
+  left out first when the message is full. No wind now reads `calm`. The
+  bot's log of a `wx` also gives the visibility and the forecast's wind.
+
 ## [1.3.0] - 2026-12-01
 
 The console is back, as a read-only page of the radio's conversations.
