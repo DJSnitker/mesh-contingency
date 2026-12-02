@@ -183,7 +183,7 @@ in `[commands]`, as `admin`, `public` or `disabled`, with an optional
 
 `wx` takes a zipcode (`wx 79601`), a county (`wx Taylor, TX`) or an NWS
 county code (`wx TXC441`) and replies in one message:
-1. alerts, and when each ends;
+1. alerts, most severe first, and when each ends;
 2. the sky and rain: the conditions, rain in the last hour, the chance of
    rain in the next 6 hours;
 3. the temperature (and what it feels like, when that's 3F or more off),
@@ -194,8 +194,9 @@ county code (`wx TXC441`) and replies in one message:
 79601 Clear, 0% precip 6h | 55F S14mph 94%RH | Today 76F Mostly Sunny | Tonight 58F Rain Showers
 ```
 
-When it doesn't all fit in a message, the last parts are left out
-whole, so alerts are never cut. It looks a zipcode up at
+Alerts always come first. When it doesn't all fit in a message, the
+forecast is left out first, then other parts whole; if the alerts still
+don't fit, their end times go, so every alert's name is there. It looks a zipcode up at
 api.zippopotam.us, and everything else at api.weather.gov, so it needs the
 internet. Only radios in the node's contacts get a reply (see Admins above).
 

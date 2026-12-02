@@ -118,6 +118,15 @@ class FormatShortTest(unittest.TestCase):
         self.assertNotIn("Tonight", reply)
         self.assertLessEqual(len(reply), MAX_REPLY_LEN)
 
+    def test_no_forecast_when_now_doesnt_fit(self):
+        # The temperature section doesn't fit after these, but Tonight would.
+        alerts = [{"event": "Flood Warning", "ends": "2026-12-01T18:15:00-06:00"},
+                  {"event": "Wind Advisory", "ends": "2026-12-02T06:00:00-06:00"}]
+        reply = format_short(wx(dict(STORMY, visibility={"value": 1600}), pop=90, alerts=alerts,
+                                forecast=[TONIGHT]), now=NOW)
+        self.assertEqual(reply, "12345 ALERT: Flood Warning til 6:15PM; Wind Advisory til Wed 6AM | Heavy Rain, "
+                                "0.31in/hr, 90% precip 6h")
+
     def test_alert_end_times(self):
         alerts = [
             {"event": "Tornado Warning", "ends": "2026-12-01T18:15:00-06:00"},
@@ -148,6 +157,26 @@ class FormatShortTest(unittest.TestCase):
         self.assertIn("59F vis 0.5mi", format_short(wx(obs(temperature=15, visibility=805))))
         self.assertIn("59F vis 2mi", format_short(wx(obs(temperature=15, visibility=3219))))
         self.assertNotIn("vis", format_short(wx(obs(temperature=15, visibility=16090))))
+
+    def test_most_severe_alert_first(self):
+        alerts = [{"event": "Wind Advisory", "severity": "Minor"},
+                  {"event": "Flood Watch", "severity": "Severe"},
+                  {"event": "Tornado Warning", "severity": "Extreme"},
+                  {"event": "Wind Advisory", "severity": "Moderate"},  # the most severe of an event counts
+                  {"event": "Special Weather Statement"}]  # no severity: last
+        self.assertEqual(format_short(wx(None, alerts=alerts)),
+                         "12345 ALERT: Tornado Warning; Flood Watch; Wind Advisory; Special Weather Statement "
+                         "| no current obs")
+
+    def test_end_times_left_out_before_an_alert_is(self):
+        alerts = [{"event": e, "severity": "Severe", "ends": "2026-12-03T06:00:00-06:00"}
+                  for e in ("Severe Thunderstorm Warning", "Flash Flood Warning", "Tornado Watch", "Flood Watch",
+                            "Wind Advisory")]
+        reply = format_short(wx(STORMY, pop=90, alerts=alerts), now=NOW)
+        self.assertTrue(reply.startswith("12345 ALERT: Severe Thunderstorm Warning; Flash Flood Warning; "
+                                         "Tornado Watch; Flood Watch; Wind Advisory |"))
+        self.assertNotIn("til", reply)
+        self.assertNotIn("...", reply)
 
     def test_reply_is_ascii(self):
         format_short(wx(STORMY, pop=90)).encode("ascii")
