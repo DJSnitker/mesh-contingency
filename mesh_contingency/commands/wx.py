@@ -4,7 +4,7 @@ import asyncio
 import datetime
 import re
 
-from mesh_commands import Command, CommandError, CommandResult
+from mesh_commands import MAX_REPLY_LEN, Command, CommandError, CommandResult
 
 from ..alerts import parse_county
 from ..weather import (
@@ -21,6 +21,8 @@ from ..weather import (
 
 # An NWS county code, e.g. "TXC441".
 COUNTY_CODE = re.compile(r"[A-Z]{2}C\d{3}")
+# NWS alert severities, most severe first.
+SEVERITIES = ("Extreme", "Severe", "Moderate", "Minor", "Unknown")
 # The feels-like temperature is shown when it's at least this far (F) from the temperature.
 FEELS_DIFFERENT_F = 3
 # Visibility is shown in the reply when it's under this many miles.
@@ -63,17 +65,29 @@ def _til(t, now=None):
     return clock if now.astimezone(t.tzinfo).date() == t.date() else f"{t:%a} {clock}"
 
 
-def _alert_events(alerts, now=None):
-    """ "Flood Warning til 6PM", once per event (NWS often issues the same
-    event for several zones), with the latest end time among them."""
-    ends = {}
+def _alert_section(alerts, where, now=None):
+    """ "ALERT: Tornado Warning til 6:15PM; Flood Watch til Thu 6AM", or None.
+
+    Each event once (NWS often issues the same event for several zones),
+    with the latest end time among them, most severe first. When the end
+    times would push an alert out of the message, they're left out, so every
+    alert's name is there; only when the names alone don't fit is the end cut.
+    """
+    events = {}  # event: (severity rank, end times), in the order first seen
     for a in alerts:
         if a.get("event"):
+            rank, ends = events.setdefault(a["event"], (len(SEVERITIES), []))
+            rank = min(rank, SEVERITIES.index(a["severity"]) if a.get("severity") in SEVERITIES else len(SEVERITIES))
             end = _time(a.get("ends") or a.get("expires"))
-            ends.setdefault(a["event"], [])
-            if end:
-                ends[a["event"]].append(end)
-    return [f"{event} til {_til(max(times), now)}" if times else event for event, times in ends.items()]
+            events[a["event"]] = (rank, ends + [end] if end else ends)
+    if not events:
+        return None
+    order = sorted(events, key=lambda event: events[event][0])  # sorted keeps first-seen order within a rank
+    with_times = "ALERT: " + "; ".join(
+        f"{event} til {_til(max(events[event][1]), now)}" if events[event][1] else event for event in order)
+    if len(f"{where} {with_times}") <= MAX_REPLY_LEN:
+        return with_times
+    return "ALERT: " + "; ".join(order)
 
 
 def parse_where(text):
@@ -152,9 +166,9 @@ def format_short(wx, now=None):
     obs = wx["obs"]
     sections = []
 
-    events = _alert_events(wx["alerts"], now)
-    if events:
-        sections.append("ALERT: " + "; ".join(events))
+    alert = _alert_section(wx["alerts"], wx["where"], now)
+    if alert:
+        sections.append(alert)
 
     precip = []
     if obs is not None and obs.get("textDescription"):
@@ -189,10 +203,14 @@ def format_short(wx, now=None):
     else:
         sections.append("no current obs")
 
-    for period in wx.get("forecast", []):
-        sections.append(f"{period['name']} {period['temp']}{period['unit']} {period['short']}".strip())
-
-    return Command.fit_reply(wx["where"], sections)
+    # The forecast only once everything about now fits: fit_reply skips a
+    # section that doesn't fit and goes on, which could keep the forecast but
+    # leave out the temperature.
+    now_only = Command.fit_reply(wx["where"], sections)
+    if now_only != " ".join([wx["where"], " | ".join(sections)]):
+        return now_only
+    forecast = [f"{p['name']} {p['temp']}{p['unit']} {p['short']}".strip() for p in wx.get("forecast", [])]
+    return Command.fit_reply(wx["where"], sections + forecast)
 
 
 class WxCommand(Command):
