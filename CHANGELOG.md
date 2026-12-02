@@ -19,6 +19,11 @@ and the forecast.
   left out first when the message is full. No wind now reads `calm`. The
   bot's log of a `wx` also gives the visibility and the forecast's wind.
 
+### Changed
+- `wx` puts alerts most severe first. When their end times would push an
+  alert out of the message, the end times are left out, so every alert's
+  name is there.
+
 ## [1.3.0] - 2026-12-01
 
 The console is back, as a read-only page of the radio's conversations.
