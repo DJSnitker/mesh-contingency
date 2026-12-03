@@ -94,8 +94,8 @@ class SendTest(unittest.TestCase):
             self.favorites.append((to, on))
             return self.why
 
-        def command(name):
-            self.commands.append(name)
+        def command(name, text):
+            self.commands.append((name, text))
             return self.why
 
         self.favorites = []
@@ -164,8 +164,11 @@ class SendTest(unittest.TestCase):
     def test_command(self):
         status, answer = self.post(b'{"command": "status"}', path="/api/command")
         self.assertEqual((status, json.loads(answer)), (202, {"ok": True}))
-        self.assertEqual(self.commands, ["status"])
-        for body in (b'{"command": 1}', b'{}', b'{"to": "ch0", "text": "hi"}', b"[]"):
+        self.assertEqual(self.commands, [("status", "")])
+        self.assertEqual(self.post(b'{"command": "wx", "text": "79601"}', path="/api/command")[0], 202)
+        self.assertEqual(self.commands[-1], ("wx", "79601"))
+        for body in (b'{"command": 1}', b'{}', b'{"to": "ch0", "text": "hi"}', b"[]",
+                     b'{"command": "wx", "text": 79601}'):
             with self.subTest(body=body):
                 self.assertEqual(self.post(body, path="/api/command")[0], 400)
         for case, expected in (({"origin": "https://evil.example"}, 403), ({"site": "cross-site"}, 403),
@@ -175,7 +178,7 @@ class SendTest(unittest.TestCase):
         self.why = "That command isn't turned on for this node."
         status, answer = self.post(b'{"command": "advert"}', path="/api/command")
         self.assertEqual((status, json.loads(answer)), (400, {"error": "That command isn't turned on for this node."}))
-        self.assertEqual(self.commands, ["status", "advert"])
+        self.assertEqual(self.commands[-1], ("advert", ""))
         self.assertEqual(self.sent, [])
 
     def test_read_only_without_send(self):

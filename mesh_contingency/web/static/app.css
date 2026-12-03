@@ -45,6 +45,18 @@ body { background: var(--ink); color: var(--text); font: 15px/1.45 var(--body); 
 .action.running { color: var(--muted); }
 .action.running::after { content: " …"; }
 .action:disabled { opacity: .6; cursor: default; }
+.wx-form { display: flex; align-items: center; gap: 8px; padding: 8px 16px; background: var(--ink-2);
+  border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.wx-form label { font-size: 13px; color: var(--muted); }
+.wx-form input { flex: 1 1 220px; max-width: 360px; min-width: 0; padding: 7px 12px; font: inherit;
+  font-family: var(--mono); font-size: 14px; color: inherit; background: var(--ink); border: 1px solid var(--line);
+  border-radius: 10px; }
+.wx-form input:focus { outline: 2px solid var(--sky); outline-offset: -1px; }
+.wx-form button { border-radius: 10px; padding: 6px 14px; font: inherit; font-size: 13px; font-weight: 600;
+  cursor: pointer; border: 1px solid var(--orange); background: var(--orange); color: var(--on-orange); }
+.wx-form .wx-cancel { border-color: var(--line); background: none; color: var(--muted); font-weight: 500; }
+.wx-form button:disabled { opacity: .6; cursor: default; }
+#wx-open[aria-expanded="true"] { border-color: var(--orange); }
 .result { display: flex; align-items: flex-start; gap: 12px; padding: 10px 16px; background: var(--ink-3);
   border-bottom: 1px solid var(--line); }
 .result-text { flex: 1; min-width: 0; }

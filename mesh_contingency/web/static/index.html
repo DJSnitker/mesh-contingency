@@ -28,7 +28,15 @@
           title="How the node is doing: radio, battery, alerts, last advert">Status</button>
   <button class="action" type="button" data-command="testalert" data-confirm="Post the test now?"
           title="Post the test message to the alert channel now">Test alert</button>
+  <button id="wx-open" class="action" type="button" data-command="wx" aria-expanded="false" aria-controls="wx-form"
+          title="The weather for a zipcode or county, from the node">Weather…</button>
 </nav>
+<form id="wx-form" class="wx-form" hidden>
+  <label for="wx-place">Weather for</label>
+  <input id="wx-place" type="text" maxlength="80" autocomplete="off" placeholder="Zipcode, or county and state">
+  <button id="wx-get" type="submit">Get weather</button>
+  <button id="wx-cancel" class="wx-cancel" type="button">Cancel</button>
+</form>
 <div id="result" class="result" role="status" aria-live="polite" hidden>
   <div class="result-text">
     <strong id="result-title"></strong>

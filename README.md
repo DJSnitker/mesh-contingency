@@ -266,6 +266,10 @@ every few seconds and marks conversations with new messages.
   commands `[commands]` turns on have a button; admin rights and rate
   limits don't apply, since the console is the node's own computer. The log
   says which command ran, never its reply.
+- **Weather…** in the same bar opens a box for a zipcode or a county and
+  state, and runs `wx` for it, as a message to the node would. The reply
+  shows below the bar; nothing goes over the mesh. The log doesn't say
+  which place.
 - **The log** says where each message went and how many characters it had,
   never what it said, and which contacts were made favorites.
 - The radio only hands over channel messages for the channels in its slots.

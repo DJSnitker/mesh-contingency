@@ -13,6 +13,8 @@ change how the bot is configured).
   the reply on the page. `Advert` and `Test alert` ask for a second click,
   since they reach the whole mesh. A command `[commands]` doesn't turn on
   has no button.
+- `Weather…` in the console's bar: type a zipcode or a county and state,
+  and the `wx` reply shows on the page.
 
 ## [1.5.0] - 2026-12-03
 

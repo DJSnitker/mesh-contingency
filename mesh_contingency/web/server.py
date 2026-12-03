@@ -58,8 +58,9 @@ class ConsoleServer:
     dict). send(to, text), if given, sends a message from the console: it
     returns None once the message is on its way, or why it can't be sent.
     favorite(to, on), if given, marks or unmarks a contact as a favorite, and
-    returns None or why not, the same way. command(name), if given, starts
-    one of the admin commands, and answers the same way too."""
+    returns None or why not, the same way. command(name, text), if given,
+    starts one of the console's commands (text is what was typed for wx, or
+    ""), and answers the same way too."""
 
     def __init__(self, port, conversations, data_dir=None, key=None, send=None, favorite=None, command=None):
         self.port = port
@@ -156,12 +157,13 @@ class ConsoleServer:
     def _post(self, path, headers, body):
         """Send a message: {"to": "ch<slot>" or "dm<key prefix>", "text": ...};
         mark a favorite: {"to": "dm<key prefix>", "favorite": true or false};
-        or run an admin command: {"command": "status"}."""
-        actions = {SEND: (self.send, ("to", "text"), (str, str), "A message needs a to and a text."),
-                   FAVORITE: (self.favorite, ("to", "favorite"), (str, bool),
+        or run a command: {"command": "status"}, {"command": "wx", "text": "79601"}."""
+        # Each field is (name, kind), or (name, kind, default) if it may be left out.
+        actions = {SEND: (self.send, (("to", str), ("text", str)), "A message needs a to and a text."),
+                   FAVORITE: (self.favorite, (("to", str), ("favorite", bool)),
                               "Say which contact, and favorite true or false."),
-                   COMMAND: (self.command, ("command",), (str,), "Say which command.")}
-        action, fields, kinds, needs = actions.get(path, (None,) * 4)
+                   COMMAND: (self.command, (("command", str), ("text", str, "")), "Say which command.")}
+        action, fields, needs = actions.get(path, (None,) * 3)
         if action is None:
             return self._text(HTTPStatus.METHOD_NOT_ALLOWED, "Not here.\n")
         origin = headers.get("origin")
@@ -173,8 +175,10 @@ class ConsoleServer:
             return self._text(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, "Send JSON.\n")
         try:
             request = json.loads(body)
-            values = [request[field] for field in fields]
-            if not all(isinstance(value, kind) for value, kind in zip(values, kinds, strict=True)):
+            if not isinstance(request, dict):
+                raise TypeError
+            values = [request[field[0]] if len(field) == 2 else request.get(field[0], field[2]) for field in fields]
+            if not all(isinstance(value, field[1]) for value, field in zip(values, fields, strict=True)):
                 raise TypeError
         except (ValueError, KeyError, TypeError):
             return self._json(HTTPStatus.BAD_REQUEST, {"error": needs})

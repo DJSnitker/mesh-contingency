@@ -95,6 +95,54 @@ class ConsoleActionsTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ids, list(range(actions.KEEP + 3, 3, -1)))
 
 
+class WxTest(unittest.IsolatedAsyncioTestCase):
+    async def test_wx_gets_what_was_typed(self):
+        heard = []
+
+        class Wx:
+            name, enabled, timeout = "wx", True, 5
+
+            async def execute(self, text, sender):
+                heard.append(text)
+                return f"{text} Clear, 0% precip 6h"
+
+        link = MeshLink(FakeMeshCore())
+        console = ConsoleActions({"wx": Wx()}, link)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(console.available(), ["wx"])
+            self.assertEqual(console.run("wx"), "Type a zipcode or a county and state.")
+            self.assertEqual(console.run("wx", "   "), "Type a zipcode or a county and state.")
+            self.assertEqual(console.run("wx", "x" * (actions.MAX_TEXT + 1)),
+                             f"That's too long: at most {actions.MAX_TEXT} characters.")
+            self.assertIsNone(console.run("wx", "  Taylor,   TX "))
+            while link._background:
+                await asyncio.gather(*link._background)
+        self.assertEqual(heard, ["Taylor, TX"])
+        run = console.snapshot()["runs"][0]
+        self.assertEqual((run["text"], run["status"], run["messages"]),
+                         ("Taylor, TX", "done", ["Taylor, TX Clear, 0% precip 6h"]))
+        self.assertNotIn("Taylor", out.getvalue())  # the log never has the place
+
+    async def test_other_commands_ignore_text(self):
+        heard = []
+
+        class Status:
+            name, enabled, timeout = "status", True, 5
+
+            async def execute(self, text, sender):
+                heard.append(text)
+                return "status: fine"
+
+        link = MeshLink(FakeMeshCore())
+        console = ConsoleActions({"status": Status()}, link)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertIsNone(console.run("status", "now"))
+            while link._background:
+                await asyncio.gather(*link._background)
+        self.assertEqual(heard, [""])
+
+
 class RefusingCommandTest(unittest.IsolatedAsyncioTestCase):
     async def test_a_command_error_is_its_reply(self):
         class Refuses:

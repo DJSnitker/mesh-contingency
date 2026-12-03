@@ -273,7 +273,7 @@ async function load() {
 }
 
 // The admin buttons, and the latest command's reply.
-const LABELS = { advert: "advert", status: "status", testalert: "test alert" };
+const LABELS = { advert: "advert", status: "status", testalert: "test alert", wx: "weather" };
 const RUN_STATUS = { running: "running…", done: "", failed: "failed" };
 
 function drawActions() {
@@ -281,6 +281,7 @@ function drawActions() {
   $("admin").hidden = !actions.available.length;
   for (const b of document.querySelectorAll(".action")) {
     b.hidden = !actions.available.includes(b.dataset.command);
+    if (b.hidden && b.id === "wx-open") showWx(false);
     b.classList.toggle("running", actions.runs.some((r) => r.command === b.dataset.command && r.status === "running"));
   }
   const run = actions.runs[0];
@@ -289,7 +290,8 @@ function drawActions() {
   } else if (run && run.id > closedRun) {
     shownRun = run.id;
     const state = RUN_STATUS[run.status];
-    showResult(`${LABELS[run.command] || run.command} · ${when(run.time)}${state ? ` · ${state}` : ""}`,
+    const what = run.text ? `${LABELS[run.command] || run.command} for ${run.text}` : LABELS[run.command] || run.command;
+    showResult(`${what} · ${when(run.time)}${state ? ` · ${state}` : ""}`,
       run.status === "running" ? [] : run.messages, run.status === "failed");
   } else {
     $("result").hidden = true;
@@ -309,7 +311,14 @@ function showResult(title, lines, bad) {
   $("result").hidden = false;
 }
 
-async function runCommand(button) {
+// The weather form: wx for a place typed into it.
+function showWx(open) {
+  $("wx-form").hidden = !open;
+  $("wx-open").setAttribute("aria-expanded", String(open));
+  if (open) $("wx-place").focus();
+}
+
+async function runCommand(button, text = "") {
   const command = button.dataset.command;
   if (button.dataset.confirm && !button.classList.contains("confirming")) {
     button.classList.add("confirming");
@@ -330,7 +339,7 @@ async function runCommand(button) {
   actionError = null;
   try {
     const res = await fetch("/api/command", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ command }),
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ command, text }),
     });
     if (res.status === 403) {
       signedOut();
@@ -339,6 +348,7 @@ async function runCommand(button) {
     const answer = await res.json().catch(() => ({}));
     if (!res.ok) actionError = { title: LABELS[command] || command, text: answer.error || "Couldn't run it." };
     await load();
+    return res.ok;
   } catch (e) {
     actionError = { title: LABELS[command] || command, text: "Can't reach the bot. Is it running?" };
     showResult(actionError.title, [actionError.text], true);
@@ -448,7 +458,26 @@ $("tab-channels").parentElement.addEventListener("keydown", (e) => {
 remember("kind");
 remember("sort");
 $("star").addEventListener("click", star);
-for (const b of document.querySelectorAll(".action")) b.addEventListener("click", () => runCommand(b));
+for (const b of document.querySelectorAll(".action[data-command]:not(#wx-open)")) {
+  b.addEventListener("click", () => runCommand(b));
+}
+$("wx-open").addEventListener("click", () => showWx($("wx-form").hidden));
+$("wx-cancel").addEventListener("click", () => showWx(false));
+$("wx-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const place = $("wx-place").value.trim();
+  if (!place) {
+    $("wx-place").focus();
+    return;
+  }
+  $("wx-get").disabled = true;
+  try {
+    if (await runCommand($("wx-open"), place)) $("wx-place").select();
+  } finally {
+    $("wx-get").disabled = false;
+  }
+});
+$("wx-form").addEventListener("keydown", (e) => { if (e.key === "Escape") showWx(false); });
 $("result-close").addEventListener("click", () => {
   closedRun = shownRun;
   actionError = null;
