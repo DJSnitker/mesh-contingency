@@ -259,6 +259,13 @@ every few seconds and marks conversations with new messages.
 - **Favorites** come first in the list. Pick a contact (any kind) and press
   `☆ Favorite`. The mark is kept on the radio, in the contact's favorite
   flag, not in the browser, so it lasts through restarts.
+- **Admin buttons**, in a bar under the header: `Advert` (a flood advert),
+  `Status` and `Test alert` run those commands on the node, as an admin's
+  direct message would, and show the reply below the bar. `Advert` and
+  `Test alert` reach the whole mesh, so they ask for a second click. Only the
+  commands `[commands]` turns on have a button; admin rights and rate
+  limits don't apply, since the console is the node's own computer. The log
+  says which command ran, never its reply.
 - **The log** says where each message went and how many characters it had,
   never what it said, and which contacts were made favorites.
 - The radio only hands over channel messages for the channels in its slots.

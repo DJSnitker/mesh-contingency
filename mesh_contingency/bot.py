@@ -22,6 +22,7 @@ from mesh_commands.limits import wait_text
 from mesh_commands.output import SafeOutput
 from meshcore import EventType, MeshCore
 
+from .actions import ConsoleActions
 from .alerts import AlertTest, AlertWatcher, NoChannel, channel_slot, load_alert_test, load_alerts, read_channels
 from .chat import ConsoleChat
 from .config import channel_settings, load_admins, load_commands, load_config, retired_settings
@@ -227,8 +228,9 @@ async def _main():
         await name_channels(mc, conversations)
         listen_for_console(mc, conversations, link)
         chat = ConsoleChat(mc, link, conversations)
-        console = ConsoleServer(console_settings.port, chat.snapshot, state.data_dir, send=chat.send,
-                                favorite=chat.favorite)
+        actions = ConsoleActions(commands, link)
+        console = ConsoleServer(console_settings.port, lambda: {**chat.snapshot(), "actions": actions.snapshot()},
+                                state.data_dir, send=chat.send, favorite=chat.favorite, command=actions.run)
         try:
             await console.start()
         except OSError as e:

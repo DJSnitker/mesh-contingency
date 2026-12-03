@@ -1,7 +1,7 @@
 "use strict";
 // Reads /api/conversations every few seconds and shows it; sends messages
-// with /api/send and marks favorites with /api/favorite. Everything from the mesh goes in as text (textContent),
-// never as HTML.
+// with /api/send, marks favorites with /api/favorite and runs the admin buttons with /api/command. Everything
+// from the mesh goes in as text (textContent), never as HTML.
 const REFRESH_MS = 3000;
 const $ = (id) => document.getElementById(id);
 let data = null;
@@ -11,6 +11,12 @@ let firstLoad = true;
 let sending = false;
 let starring = false;
 let tab = "channels"; // the list showing: "channels" or "contacts"
+const CONFIRM_MS = 4000; // how long a button waits for its second click
+const RUNNING_MS = 1000; // how often to look again while a command runs
+let shownRun = 0; // the id of the run the result panel is for
+let closedRun = 0; // the newest run whose result was closed
+let actionError = null; // why the last button press didn't start a command
+let runningTimer = null;
 
 const STATUS = { sending: "sending…", sent: "sent", delivered: "delivered", "not delivered": "not delivered",
   failed: "not sent" };
@@ -262,7 +268,83 @@ async function load() {
   }
   drawList();
   drawChat();
+  drawActions();
   return true;
+}
+
+// The admin buttons, and the latest command's reply.
+const LABELS = { advert: "advert", status: "status", testalert: "test alert" };
+const RUN_STATUS = { running: "running…", done: "", failed: "failed" };
+
+function drawActions() {
+  const actions = data.actions || { available: [], runs: [] };
+  $("admin").hidden = !actions.available.length;
+  for (const b of document.querySelectorAll(".action")) {
+    b.hidden = !actions.available.includes(b.dataset.command);
+    b.classList.toggle("running", actions.runs.some((r) => r.command === b.dataset.command && r.status === "running"));
+  }
+  const run = actions.runs[0];
+  if (actionError) {
+    showResult(actionError.title, [actionError.text], true);
+  } else if (run && run.id > closedRun) {
+    shownRun = run.id;
+    const state = RUN_STATUS[run.status];
+    showResult(`${LABELS[run.command] || run.command} · ${when(run.time)}${state ? ` · ${state}` : ""}`,
+      run.status === "running" ? [] : run.messages, run.status === "failed");
+  } else {
+    $("result").hidden = true;
+  }
+  if (actions.runs.some((r) => r.status === "running") && !runningTimer) {
+    runningTimer = setTimeout(async () => {
+      runningTimer = null;
+      try { await load(); } catch (e) { /* the regular refresh says so */ }
+    }, RUNNING_MS);
+  }
+}
+
+function showResult(title, lines, bad) {
+  $("result-title").textContent = title;
+  $("result-lines").replaceChildren(...lines.map((line) => el("li", null, line)));
+  $("result").classList.toggle("bad", bad);
+  $("result").hidden = false;
+}
+
+async function runCommand(button) {
+  const command = button.dataset.command;
+  if (button.dataset.confirm && !button.classList.contains("confirming")) {
+    button.classList.add("confirming");
+    button.dataset.label = button.textContent;
+    button.textContent = button.dataset.confirm;
+    setTimeout(() => {
+      if (!button.classList.contains("confirming")) return;
+      button.classList.remove("confirming");
+      button.textContent = button.dataset.label;
+    }, CONFIRM_MS);
+    return;
+  }
+  if (button.classList.contains("confirming")) {
+    button.classList.remove("confirming");
+    button.textContent = button.dataset.label;
+  }
+  button.disabled = true;
+  actionError = null;
+  try {
+    const res = await fetch("/api/command", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ command }),
+    });
+    if (res.status === 403) {
+      signedOut();
+      return;
+    }
+    const answer = await res.json().catch(() => ({}));
+    if (!res.ok) actionError = { title: LABELS[command] || command, text: answer.error || "Couldn't run it." };
+    await load();
+  } catch (e) {
+    actionError = { title: LABELS[command] || command, text: "Can't reach the bot. Is it running?" };
+    showResult(actionError.title, [actionError.text], true);
+  } finally {
+    button.disabled = false;
+  }
 }
 
 async function refresh() {
@@ -366,6 +448,12 @@ $("tab-channels").parentElement.addEventListener("keydown", (e) => {
 remember("kind");
 remember("sort");
 $("star").addEventListener("click", star);
+for (const b of document.querySelectorAll(".action")) b.addEventListener("click", () => runCommand(b));
+$("result-close").addEventListener("click", () => {
+  closedRun = shownRun;
+  actionError = null;
+  $("result").hidden = true;
+});
 $("compose").addEventListener("submit", send);
 $("text").addEventListener("input", () => {
   const limit = $("text").maxLength;

@@ -20,6 +20,22 @@
   </div>
   <div id="status" class="status">Loading…</div>
 </header>
+<nav id="admin" class="menubar" aria-label="Admin commands" hidden>
+  <span class="menubar-label">Admin</span>
+  <button class="action" type="button" data-command="advert" data-confirm="Send a flood advert?"
+          title="Send a flood advert now, so radios across the mesh find the node">Advert</button>
+  <button class="action" type="button" data-command="status"
+          title="How the node is doing: radio, battery, alerts, last advert">Status</button>
+  <button class="action" type="button" data-command="testalert" data-confirm="Post the test now?"
+          title="Post the test message to the alert channel now">Test alert</button>
+</nav>
+<div id="result" class="result" role="status" aria-live="polite" hidden>
+  <div class="result-text">
+    <strong id="result-title"></strong>
+    <ol id="result-lines"></ol>
+  </div>
+  <button id="result-close" class="result-close" type="button" aria-label="Close">×</button>
+</div>
 <main class="layout">
   <nav class="list" aria-label="Conversations">
     <div class="tabs" role="tablist" aria-label="Channels or contacts">

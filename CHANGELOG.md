@@ -5,6 +5,15 @@ What changed in each release of mesh-contingency. The format follows
 [Semantic Versioning](https://semver.org/) (before 1.0, a minor version could
 change how the bot is configured).
 
+## [Unreleased]
+
+### Added
+- Admin buttons in the console: a bar under the header with `Advert`,
+  `Status` and `Test alert`, which run those commands on the node and show
+  the reply on the page. `Advert` and `Test alert` ask for a second click,
+  since they reach the whole mesh. A command `[commands]` doesn't turn on
+  has no button.
+
 ## [1.5.0] - 2026-12-03
 
 ### Added

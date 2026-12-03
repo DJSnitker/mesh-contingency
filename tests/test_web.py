@@ -94,8 +94,13 @@ class SendTest(unittest.TestCase):
             self.favorites.append((to, on))
             return self.why
 
+        def command(name):
+            self.commands.append(name)
+            return self.why
+
         self.favorites = []
-        self.server = ConsoleServer(8737, lambda: {}, key=KEY, send=send, favorite=favorite)
+        self.commands = []
+        self.server = ConsoleServer(8737, lambda: {}, key=KEY, send=send, favorite=favorite, command=command)
 
     def post(self, body=b'{"to": "ch0", "text": "hi"}', path="/api/send", cookie=KEY,
              kind="application/json", origin="http://127.0.0.1:8737", site="same-origin"):
@@ -154,6 +159,23 @@ class SendTest(unittest.TestCase):
         self.why = "Pick a contact."
         status, answer = self.post(b'{"to": "ch0", "favorite": false}', path="/api/favorite")
         self.assertEqual((status, json.loads(answer)), (400, {"error": "Pick a contact."}))
+        self.assertEqual(self.sent, [])
+
+    def test_command(self):
+        status, answer = self.post(b'{"command": "status"}', path="/api/command")
+        self.assertEqual((status, json.loads(answer)), (202, {"ok": True}))
+        self.assertEqual(self.commands, ["status"])
+        for body in (b'{"command": 1}', b'{}', b'{"to": "ch0", "text": "hi"}', b"[]"):
+            with self.subTest(body=body):
+                self.assertEqual(self.post(body, path="/api/command")[0], 400)
+        for case, expected in (({"origin": "https://evil.example"}, 403), ({"site": "cross-site"}, 403),
+                               ({"kind": "text/plain"}, 415), ({"cookie": None}, 403)):
+            with self.subTest(case):
+                self.assertEqual(self.post(b'{"command": "advert"}', path="/api/command", **case)[0], expected)
+        self.why = "That command isn't turned on for this node."
+        status, answer = self.post(b'{"command": "advert"}', path="/api/command")
+        self.assertEqual((status, json.loads(answer)), (400, {"error": "That command isn't turned on for this node."}))
+        self.assertEqual(self.commands, ["status", "advert"])
         self.assertEqual(self.sent, [])
 
     def test_read_only_without_send(self):
