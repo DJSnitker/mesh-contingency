@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 - 2026-12-03
 
 - `MeshLink.send` returns whether the message was delivered (`True` once
   the radio reports an ack, else `False`).

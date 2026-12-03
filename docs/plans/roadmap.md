@@ -1,8 +1,8 @@
 # Roadmap
 
-Status: 1.4.1 released (2026-12-02: `wx` gives alert end times, most severe first, feels like, humidity, poor visibility and the forecast; 1.3.0 on 2026-12-01: a read-only console of the radio's conversations; 1.2.0 on 2026-11-30: `wx` for anyone and `status` for admins; 1.1.0 and 1.0.0 on 2026-11-23): weather alerts on the Public channel, or
+Status: 1.5.0 released (2026-12-03: the console sends as the node, with contacts, favorites and tabs; 1.4.1 on 2026-12-02: `wx` gives alert end times, most severe first, feels like, humidity, poor visibility and the forecast; 1.3.0 on 2026-12-01: a read-only console of the radio's conversations; 1.2.0 on 2026-11-30: `wx` for anyone and `status` for admins; 1.1.0 and 1.0.0 on 2026-11-23): weather alerts on the Public channel, or
 one you pick ([simplify.md](simplify.md)); next, NOAA Weather Radio (item 19)
-· Updated 2026-12-02
+· Updated 2026-12-03
 
 ## Where things stand
 
@@ -11,14 +11,15 @@ the counties you list to MeshCore's Public channel (or one you pick). Its
 admins can post there too (`alert`), test it (`testalert`), advert the node
 (`advert`) and see how it's doing (`status`); anyone can ask it for the
 weather (`wx`). On its own computer, `mesh-contingency-console` shows the
-radio's conversations in a browser (1.3.0). The command machinery is its own library,
+radio's conversations and contacts in a browser (1.3.0), and sends
+messages as the node (1.5.0). The command machinery is its own library,
 `packages/mesh-commands`.
 
 Everything earlier versions had is kept on the tag `archive/full-system` and
 the branch `archive/full` (commit 344769a). That covers:
 - users, the mailbox and email;
 - check-ins, the node watch and backups (`wx` came back in 1.2.0);
-- the full web and remote consoles (a read-only console came back in 1.3.0),
+- the full web and remote consoles (a local console came back in 1.3.0),
   the phone and desktop apps;
 - items 1–18 and 20 of the old roadmap, with their plans and field-test
   results.
@@ -29,7 +30,7 @@ the branch `archive/full` (commit 344769a). That covers:
 |---|---|---|
 | 21 | Cut the system down to weather alerts on Public, plus the `mesh-commands` library | done: #143–#153, the wiki, released as 1.0.0; `[alerts] channel` added on the way (#153) |
 | 22 | Commands after 1.0: `advert` (1.1.0), `wx` for anyone and `status` for admins (1.2.0), more in `wx` (1.4.1) | done: #155, #157, #158, #163, #165; `status` tried from an admin radio 2026-11-30, the new `wx` 2026-12-02 |
-| 23 | A read-only console of the radio's conversations: channels and DMs to the node, on 127.0.0.1 | done: #161, released as 1.3.0; running on the node since 2026-12-01 |
+| 23 | A console of the radio's conversations on 127.0.0.1: read-only (1.3.0), then sending, contacts, favorites and tabs (1.5.0) | done: #161, #167, released as 1.3.0 and 1.5.0; running on the node since 2026-12-01. Left: check a favorite starred in the console shows in the MeshCore app |
 | 19 | Alerts from NOAA Weather Radio (SAME headers), with no internet | planned: [weather-radio.md](weather-radio.md); the receiver settled (RTL-SDR Blog V4, ordered 2026-11-19); the other decisions left |
 | 9 | Field testing on real radios | paused, waiting on more radios. Its checks are for the old system and on the archive branch; the 1.0 checks are below |
 
