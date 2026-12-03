@@ -1,12 +1,21 @@
 "use strict";
-// Reads /api/conversations every few seconds and shows it. Everything from
-// the mesh goes in as text (textContent), never as HTML.
+// Reads /api/conversations every few seconds and shows it; sends messages
+// with /api/send and marks favorites with /api/favorite. Everything from the mesh goes in as text (textContent),
+// never as HTML.
 const REFRESH_MS = 3000;
 const $ = (id) => document.getElementById(id);
 let data = null;
 let picked = null;
 const seen = {}; // conversation id -> time of the newest message seen
 let firstLoad = true;
+let sending = false;
+let starring = false;
+let tab = "channels"; // the list showing: "channels" or "contacts"
+
+const STATUS = { sending: "sending…", sent: "sent", delivered: "delivered", "not delivered": "not delivered",
+  failed: "not sent" };
+const BAD = new Set(["not delivered", "failed"]);
+const KINDS = { chat: "companion", repeater: "repeater", room: "room server", sensor: "sensor" };
 
 function el(tag, cls, text) {
   const node = document.createElement(tag);
@@ -22,8 +31,32 @@ function when(t) {
   return today ? time : `${d.toLocaleDateString([], { month: "short", day: "numeric" })} ${time}`;
 }
 
-function conversations() {
-  return data ? [...data.channels, ...data.direct] : [];
+function ago(t) {
+  if (!t) return "never heard";
+  const s = Math.max(0, Date.now() / 1000 - t);
+  if (s < 90) return "heard just now";
+  if (s < 5400) return `heard ${Math.round(s / 60)} min ago`;
+  if (s < 129600) return `heard ${Math.round(s / 3600)} h ago`;
+  return `heard ${Math.round(s / 86400)} days ago`;
+}
+
+function hops(n) {
+  if (n === null || n === undefined) return "";
+  return n === 0 ? "direct" : `${n} hop${n === 1 ? "" : "s"}`;
+}
+
+function contact(id) {
+  return data ? data.contacts.find((c) => c.id === id) : undefined;
+}
+
+// Every conversation the page can show: channels, direct messages, and a
+// contact with no messages yet (an empty conversation, to start one).
+function find(id) {
+  if (!data || !id) return undefined;
+  const found = [...data.channels, ...data.direct].find((c) => c.id === id);
+  if (found) return found;
+  const c = contact(id);
+  return c ? { id: c.id, name: c.name, messages: [] } : undefined;
 }
 
 function newest(convo) {
@@ -36,48 +69,130 @@ function unread(convo) {
   return convo.messages.filter((m) => !m.own && m.time > since).length;
 }
 
-function item(convo) {
-  const button = el("button");
-  button.type = "button";
-  if (convo.id === picked) button.className = "picked";
+function button(id, name, sub, count, dim, favorite) {
+  const b = el("button", "item" + (id === picked ? " picked" : "") + (dim ? " dim" : ""));
+  b.type = "button";
   const label = el("span", "name");
-  label.append(el("span", "", convo.name));
+  const title = el("span", "");
+  if (favorite) title.append(el("span", "fav", "★"));
+  title.append(name);
+  label.append(title);
+  label.append(el("span", "last", sub));
+  b.append(label);
+  if (count && id !== picked) b.append(el("span", "badge", String(count)));
+  b.addEventListener("click", () => pick(id));
+  return b;
+}
+
+function convoButton(convo) {
   const last = convo.messages[convo.messages.length - 1];
-  label.append(el("span", "last", last ? `${last.sender ? last.sender + ": " : ""}${last.text}` : "no messages yet"));
-  button.append(label);
-  const count = unread(convo);
-  if (count && convo.id !== picked) button.append(el("span", "badge", String(count)));
-  button.addEventListener("click", () => pick(convo.id));
-  return button;
+  const sub = last ? `${last.sender ? last.sender + ": " : ""}${last.text}` : "no messages yet";
+  return button(convo.id, convo.name, sub, unread(convo));
 }
 
 function drawList() {
-  const list = $("list");
-  list.replaceChildren();
-  list.append(el("h2", "", "Channels"));
-  if (!data.channels.length) list.append(el("p", "none", "No channels on the radio."));
-  data.channels.forEach((c) => list.append(item(c)));
-  list.append(el("h2", "", "Direct messages"));
-  if (!data.direct.length) list.append(el("p", "none", "None since the bot started."));
-  data.direct.forEach((c) => list.append(item(c)));
+  const channels = $("channels");
+  channels.replaceChildren(...data.channels.map(convoButton));
+  if (!data.channels.length) channels.append(el("p", "none", "No channels on the radio."));
+  const direct = $("direct");
+  direct.replaceChildren(...data.direct.map(convoButton));
+  if (!data.direct.length) direct.append(el("p", "none", "None since the bot started."));
+  drawContacts();
+  drawTabs();
+}
+
+// Unread messages in the conversations a tab lists, but not the one open.
+function tabUnread(convos) {
+  return convos.filter((c) => c.id !== picked).reduce((n, c) => n + unread(c), 0);
+}
+
+function drawTabs() {
+  for (const [name, convos] of [["channels", data ? data.channels : []], ["contacts", data ? data.direct : []]]) {
+    const on = name === tab;
+    $(`tab-${name}`).setAttribute("aria-selected", String(on));
+    $(`tab-${name}`).tabIndex = on ? 0 : -1;
+    $(`pane-${name}`).hidden = !on;
+    const n = tabUnread(convos);
+    $(`unread-${name}`).hidden = !n;
+    $(`unread-${name}`).textContent = String(n);
+  }
+}
+
+function showTab(name) {
+  tab = name;
+  try { sessionStorage.setItem("tab", name); } catch (e) { /* private window */ }
+  drawTabs();
+}
+
+// The time of the newest message with a contact, or 0.
+function lastMessage(c) {
+  const convo = data.direct.find((d) => d.id === c.id);
+  return convo ? newest(convo) : 0;
+}
+
+const SORTS = {
+  heard: (a, b) => (b.heard || 0) - (a.heard || 0),
+  messages: (a, b) => lastMessage(b) - lastMessage(a) || (b.heard || 0) - (a.heard || 0),
+  name: () => 0,
+};
+
+// Favorites first, then by the chosen order, then by name.
+function drawContacts() {
+  const wanted = $("search").value.trim().toLowerCase();
+  const kind = $("kind").value;
+  const order = SORTS[$("sort").value] || SORTS.heard;
+  const shown = data.contacts
+    .filter((c) => kind === "all" || (kind === "favorite" ? c.favorite : c.type === kind))
+    .filter((c) => !wanted || c.name.toLowerCase().includes(wanted) || c.key.startsWith(wanted))
+    .sort((a, b) => (b.favorite - a.favorite) || order(a, b) || a.name.localeCompare(b.name));
+  const total = data.contacts.length;
+  $("contact-count").textContent = shown.length === total ? String(total) : `${shown.length} of ${total}`;
+  const box = $("contacts");
+  box.replaceChildren(...shown.map((c) => {
+    const type = c.type && c.type !== "chat" ? `${KINDS[c.type] || c.type} · ` : "";
+    return button(c.id, c.name, `${type}${ago(c.heard)}${c.hops !== null ? " · " + hops(c.hops) : ""}`, 0,
+      !c.can_message, c.favorite);
+  }));
+  if (!shown.length) {
+    box.append(el("p", "none", wanted || kind !== "all" ? "No contact matches." : "No contacts on the radio."));
+  }
+}
+
+function drawStar(c) {
+  const star = $("star");
+  star.hidden = !c;
+  if (!c) return;
+  star.textContent = c.favorite ? "★ Favorite" : "☆ Favorite";
+  star.setAttribute("aria-pressed", String(c.favorite));
+  star.title = c.favorite ? "Remove from favorites (kept on the radio)" : "Add to favorites (kept on the radio)";
 }
 
 function drawChat() {
-  const convo = conversations().find((c) => c.id === picked);
+  const convo = find(picked);
   const box = $("messages");
   const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
   box.replaceChildren();
   $("chat-title").textContent = convo ? convo.name : "Pick a conversation";
+  const c = contact(picked);
+  $("chat-info").textContent = c ? [KINDS[c.type] || c.type, ago(c.heard), hops(c.hops), c.key].filter(Boolean)
+    .join(" · ") : "";
   $("empty").hidden = Boolean(convo && convo.messages.length);
+  drawCompose(convo, c);
+  drawStar(c);
   if (!convo) return;
   for (const m of convo.messages) {
     const li = el("li", m.own ? "msg own" : "msg");
     li.append(el("div", "who", m.sender || "(no name)"));
     li.append(el("div", "text", m.text));
     const meta = [when(m.time)];
-    if (m.hops !== null && m.hops !== undefined) meta.push(m.hops === 0 ? "direct" : `${m.hops} hop${m.hops === 1 ? "" : "s"}`);
+    if (!m.own && hops(m.hops)) meta.push(hops(m.hops));
     if (m.snr !== null && m.snr !== undefined) meta.push(`SNR ${m.snr}`);
-    li.append(el("div", "meta", meta.join(" · ")));
+    const line = el("div", "meta", meta.join(" · "));
+    if (m.status) {
+      line.append(" · ");
+      line.append(el("span", BAD.has(m.status) ? "bad" : "", STATUS[m.status] || m.status));
+    }
+    li.append(line);
     box.append(li);
   }
   seen[convo.id] = newest(convo);
@@ -85,7 +200,31 @@ function drawChat() {
   box.dataset.for = picked;
 }
 
+// The message box: for a channel, or a contact that's a companion radio.
+function drawCompose(convo, c) {
+  const isChannel = Boolean(convo && picked.startsWith("ch"));
+  const direct = Boolean(convo && picked.startsWith("dm"));
+  const can = isChannel || (direct && c && c.can_message);
+  $("compose").hidden = !can;
+  const note = $("no-compose");
+  note.hidden = can || !convo;
+  if (!can && convo) {
+    note.textContent = c ? `A ${KINDS[c.type] || c.type || "node"} can't be messaged from here.`
+      : "This contact isn't on the radio any more, so it can't be messaged.";
+  }
+  if (!can) return;
+  const limit = isChannel ? data.limits.channel : data.limits.direct;
+  const input = $("text");
+  input.maxLength = limit;
+  input.placeholder = isChannel ? `Message ${convo.name} as ${data.node}` : `Message ${convo.name}`;
+  $("counter").textContent = `${input.value.length}/${limit}`;
+}
+
 function pick(id) {
+  if (id !== picked) {
+    $("text").value = "";
+    $("send-error").hidden = true;
+  }
   picked = id;
   try { sessionStorage.setItem("picked", id); } catch (e) { /* private window */ }
   $("messages").dataset.for = "";
@@ -94,27 +233,41 @@ function pick(id) {
   drawChat();
 }
 
+function signedOut() {
+  $("status").textContent = "Signed out: the bot restarted. Run mesh-contingency-console again.";
+  $("status").className = "status bad";
+  $("compose").hidden = true;
+}
+
+async function load() {
+  const res = await fetch("/api/conversations", { cache: "no-store" });
+  if (res.status === 403) {
+    signedOut();
+    return false;
+  }
+  if (!res.ok) throw new Error(res.statusText);
+  data = await res.json();
+  $("node").textContent = data.node;
+  $("status").replaceChildren(el("span", "updated", "Updated "), new Date().toLocaleTimeString());
+  $("status").className = "status";
+  if (firstLoad) {
+    [...data.channels, ...data.direct].forEach((c) => { seen[c.id] = newest(c); });
+    try { picked = sessionStorage.getItem("picked"); } catch (e) { picked = null; }
+    if (!find(picked)) picked = data.channels.length ? data.channels[0].id : null;
+    let saved = null;
+    try { saved = sessionStorage.getItem("tab"); } catch (e) { /* private window */ }
+    tab = saved === "channels" || saved === "contacts" ? saved : (picked && picked.startsWith("dm") ? "contacts"
+      : "channels");
+    firstLoad = false;
+  }
+  drawList();
+  drawChat();
+  return true;
+}
+
 async function refresh() {
   try {
-    const res = await fetch("/api/conversations", { cache: "no-store" });
-    if (res.status === 403) {
-      $("status").textContent = "Signed out: the bot restarted. Run mesh-contingency-console again.";
-      $("status").className = "status bad";
-      return;
-    }
-    if (!res.ok) throw new Error(res.statusText);
-    data = await res.json();
-    $("node").textContent = data.node;
-    $("status").textContent = `Updated ${new Date().toLocaleTimeString()}`;
-    $("status").className = "status";
-    if (firstLoad) {
-      conversations().forEach((c) => { seen[c.id] = newest(c); });
-      try { picked = sessionStorage.getItem("picked"); } catch (e) { picked = null; }
-      if (!conversations().some((c) => c.id === picked)) picked = data.channels.length ? data.channels[0].id : null;
-      firstLoad = false;
-    }
-    drawList();
-    drawChat();
+    if (!(await load())) return; // signed out: stop asking
   } catch (e) {
     $("status").textContent = "Can't reach the bot. Is it running?";
     $("status").className = "status bad";
@@ -122,5 +275,102 @@ async function refresh() {
   setTimeout(refresh, REFRESH_MS);
 }
 
+async function send(event) {
+  event.preventDefault();
+  const text = $("text").value.trim();
+  if (!text || sending) return;
+  const error = $("send-error");
+  sending = true;
+  $("send").disabled = true;
+  try {
+    const res = await fetch("/api/send", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to: picked, text }),
+    });
+    if (res.status === 403) {
+      signedOut();
+      return;
+    }
+    const answer = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      error.textContent = answer.error || "Couldn't send it.";
+      error.hidden = false;
+      return;
+    }
+    error.hidden = true;
+    $("text").value = "";
+    $("messages").dataset.for = ""; // scroll to the new message
+    await load();
+  } catch (e) {
+    error.textContent = "Can't reach the bot. Is it running?";
+    error.hidden = false;
+  } finally {
+    sending = false;
+    $("send").disabled = false;
+    $("text").focus();
+  }
+}
+
+async function star() {
+  const c = contact(picked);
+  if (!c || starring) return;
+  starring = true;
+  $("star").disabled = true;
+  const error = $("send-error");
+  try {
+    const res = await fetch("/api/favorite", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ to: c.id, favorite: !c.favorite }),
+    });
+    if (res.status === 403) {
+      signedOut();
+      return;
+    }
+    const answer = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      error.textContent = answer.error || "Couldn't change the favorite.";
+      error.hidden = false;
+      return;
+    }
+    await load();
+  } catch (e) {
+    error.textContent = "Can't reach the bot. Is it running?";
+    error.hidden = false;
+  } finally {
+    starring = false;
+    $("star").disabled = false;
+  }
+}
+
+// The contact list's filter and order are kept in this browser.
+function remember(id) {
+  const box = $(id);
+  try {
+    const saved = localStorage.getItem(`contacts-${id}`);
+    if (saved && [...box.options].some((o) => o.value === saved)) box.value = saved;
+  } catch (e) { /* private window */ }
+  box.addEventListener("change", () => {
+    try { localStorage.setItem(`contacts-${id}`, box.value); } catch (e) { /* private window */ }
+    if (data) drawContacts();
+  });
+}
+
+for (const name of ["channels", "contacts"]) {
+  $(`tab-${name}`).addEventListener("click", () => showTab(name));
+}
+// Left and right arrows move between the tabs, as a tab list should.
+$("tab-channels").parentElement.addEventListener("keydown", (e) => {
+  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+  showTab(tab === "channels" ? "contacts" : "channels");
+  $(`tab-${tab}`).focus();
+});
+remember("kind");
+remember("sort");
+$("star").addEventListener("click", star);
+$("compose").addEventListener("submit", send);
+$("text").addEventListener("input", () => {
+  const limit = $("text").maxLength;
+  $("counter").textContent = `${$("text").value.length}/${limit}`;
+});
+$("search").addEventListener("input", () => { if (data) drawContacts(); });
 $("back").addEventListener("click", () => document.querySelector(".layout").classList.remove("open"));
 refresh();

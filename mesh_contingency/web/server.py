@@ -5,7 +5,11 @@ one:
 
 - Web pages in your own browser, which can send requests to 127.0.0.1 and,
   with DNS rebinding, read the answers. So only requests whose Host is
-  127.0.0.1:<port> or localhost:<port> are answered, and only GET and HEAD.
+  127.0.0.1:<port> or localhost:<port> are answered. Sending a message and
+  marking a favorite are the POSTs, and they must come from the console's
+  own page: a JSON body
+  (which another site's page can't send here without asking first, and
+  isn't answered), and an Origin, if the browser gives one, of the console.
 - Other accounts on the computer. So every request needs the key the bot made
   at startup: the first visit brings it in the link (?key=...), which sets a
   cookie (HttpOnly, SameSite=Strict) and is sent on to the same address
@@ -30,8 +34,10 @@ from . import HOSTS, URL_FILE
 COOKIE = "mesh_console"
 STATIC = Path(__file__).resolve().parent / "static"
 FILES = {"/": ("index.html", "text/html; charset=utf-8"), "/app.js": ("app.js", "text/javascript; charset=utf-8"),
-         "/app.css": ("app.css", "text/css; charset=utf-8")}
+         "/app.css": ("app.css", "text/css; charset=utf-8"), "/mark.svg": ("mark.svg", "image/svg+xml")}
 API = "/api/conversations"
+SEND = "/api/send"
+FAVORITE = "/api/favorite"
 NOT_IN = ("Open the console with mesh-contingency-console, or the link in console.url next to config.toml. "
           "A restart of the bot makes a new link.\n")
 HEADERS = {
@@ -43,14 +49,21 @@ HEADERS = {
 }
 READ_SECONDS = 10
 MAX_HEAD = 16 * 1024
+MAX_BODY = 4 * 1024  # a message is at most a few hundred bytes of JSON
 
 
 class ConsoleServer:
-    """Serves the page and the conversations (a callable returning a JSON-able dict)."""
+    """Serves the page and the conversations (a callable returning a JSON-able
+    dict). send(to, text), if given, sends a message from the console: it
+    returns None once the message is on its way, or why it can't be sent.
+    favorite(to, on), if given, marks or unmarks a contact as a favorite, and
+    returns None or why not, the same way."""
 
-    def __init__(self, port, conversations, data_dir=None, key=None):
+    def __init__(self, port, conversations, data_dir=None, key=None, send=None, favorite=None):
         self.port = port
         self.conversations = conversations
+        self.send = send
+        self.favorite = favorite
         self.data_dir = Path(data_dir) if data_dir is not None else None
         self.key = key or secrets.token_urlsafe(32)
         self._server = None
@@ -82,7 +95,14 @@ class ConsoleServer:
     async def _serve(self, reader, writer):
         try:
             head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), READ_SECONDS)
-            status, headers, body = self.answer(head[:MAX_HEAD].decode("latin-1"))
+            text = head[:MAX_HEAD].decode("latin-1")
+            length = _content_length(text)
+            if length is None or length > MAX_BODY:
+                status, headers, body = self._text(HTTPStatus.REQUEST_ENTITY_TOO_LARGE if length else
+                                                   HTTPStatus.BAD_REQUEST, "Bad request.\n")
+            else:
+                sent = await asyncio.wait_for(reader.readexactly(length), READ_SECONDS) if length else b""
+                status, headers, body = self.answer(text, sent)
         except (TimeoutError, asyncio.IncompleteReadError, asyncio.LimitOverrunError, ConnectionError):
             writer.close()
             return
@@ -94,8 +114,9 @@ class ConsoleServer:
             await writer.drain()
         writer.close()
 
-    def answer(self, head):
-        """(status, headers, body) for a request's head (request line and headers)."""
+    def answer(self, head, body=b""):
+        """(status, headers, body) for a request's head (request line and
+        headers) and the body sent with it."""
         request_line, *header_lines = head.split("\r\n")
         parts = request_line.split(" ")
         if len(parts) != 3:
@@ -108,8 +129,8 @@ class ConsoleServer:
                 headers[name.strip().lower()] = value.strip()
         if headers.get("host") not in {f"{host}:{self.port}" for host in HOSTS}:
             return self._text(HTTPStatus.MISDIRECTED_REQUEST, "Use the link from mesh-contingency-console.\n")
-        if method not in ("GET", "HEAD"):
-            return self._text(HTTPStatus.METHOD_NOT_ALLOWED, "The console only reads.\n")
+        if method not in ("GET", "HEAD", "POST"):
+            return self._text(HTTPStatus.METHOD_NOT_ALLOWED, "Not here.\n")
         url = urlsplit(target)
         key = parse_qs(url.query).get("key", [None])[0]
         if key is not None:
@@ -119,6 +140,8 @@ class ConsoleServer:
                                       f"{COOKIE}={self.key}; HttpOnly; SameSite=Strict; Path=/"}, b""
         if not hmac.compare_digest(self._cookie(headers.get("cookie", "")), self.key):
             return self._text(HTTPStatus.FORBIDDEN, NOT_IN)
+        if method == "POST":
+            return self._post(url.path, headers, body)
         if url.path == API:
             body = json.dumps(self.conversations(), ensure_ascii=False).encode()
             return HTTPStatus.OK, {"Content-Type": "application/json; charset=utf-8"}, body
@@ -126,6 +149,37 @@ class ConsoleServer:
             name, kind = FILES[url.path]
             return HTTPStatus.OK, {"Content-Type": kind}, (STATIC / name).read_bytes()
         return self._text(HTTPStatus.NOT_FOUND, "Not found.\n")
+
+    def _post(self, path, headers, body):
+        """Send a message: {"to": "ch<slot>" or "dm<key prefix>", "text": ...};
+        or mark a favorite: {"to": "dm<key prefix>", "favorite": true or false}."""
+        actions = {SEND: (self.send, "text", str, "A message needs a to and a text."),
+                   FAVORITE: (self.favorite, "favorite", bool, "Say which contact, and favorite true or false.")}
+        action, field, kind, needs = actions.get(path, (None,) * 4)
+        if action is None:
+            return self._text(HTTPStatus.METHOD_NOT_ALLOWED, "Not here.\n")
+        origin = headers.get("origin")
+        if origin is not None and origin not in {f"http://{host}:{self.port}" for host in HOSTS}:
+            return self._text(HTTPStatus.FORBIDDEN, "Send from the console's own page.\n")
+        if headers.get("sec-fetch-site", "same-origin") != "same-origin":
+            return self._text(HTTPStatus.FORBIDDEN, "Send from the console's own page.\n")
+        if headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
+            return self._text(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, "Send JSON.\n")
+        try:
+            request = json.loads(body)
+            to, value = request["to"], request[field]
+            if not isinstance(to, str) or not isinstance(value, kind):
+                raise TypeError
+        except (ValueError, KeyError, TypeError):
+            return self._json(HTTPStatus.BAD_REQUEST, {"error": needs})
+        why = action(to, value)
+        if why:
+            return self._json(HTTPStatus.BAD_REQUEST, {"error": why})
+        return self._json(HTTPStatus.ACCEPTED, {"ok": True})
+
+    @staticmethod
+    def _json(status, data):
+        return status, {"Content-Type": "application/json; charset=utf-8"}, json.dumps(data).encode()
 
     @staticmethod
     def _cookie(header):
@@ -138,3 +192,13 @@ class ConsoleServer:
     @staticmethod
     def _text(status, text):
         return status, {"Content-Type": "text/plain; charset=utf-8"}, text.encode()
+
+
+def _content_length(head):
+    """A request head's Content-Length: 0 if it has none, None if it isn't a number."""
+    for line in head.split("\r\n")[1:]:
+        name, colon, value = line.partition(":")
+        if colon and name.strip().lower() == "content-length":
+            value = value.strip()
+            return int(value) if value.isdigit() else None
+    return 0

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- `MeshLink.send` returns whether the message was delivered (`True` once
+  the radio reports an ack, else `False`).
+- `Dispatcher` takes `chatting`, a function of a sender's key prefix: for a
+  sender it's true for, what isn't a command they may run gets no reply
+  (not `unrecognized user or function`).
+- `testing.FakeMeshCore` answers `change_contact_flags`, recording each
+  change in `flag_changes` and answering with `flags_result`.
+
 ## 0.1.0 - 2026-11-23
 
 Released with Mesh Contingency 1.0.0, in its repository (not on PyPI).

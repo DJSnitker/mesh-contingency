@@ -1,12 +1,13 @@
 """The radio's conversations since the bot started, for the console: every
 channel's messages, and the direct messages people send the node with its
-replies.
+replies and what's sent from the console.
 
 Channel messages arrive as CHANNEL_MSG_RECV events with the channel's slot
 and the text as the sender wrote it, "<their name>: <message>"; direct
 messages as CONTACT_MSG_RECV with the sender's key prefix. The node's own
 channel posts and replies don't come back from the radio, so the bot adds
-them as it sends them.
+them as it sends them, with how the sending went ("sending", "sent",
+"delivered", "not delivered", or "failed").
 
 Kept in memory only, the newest KEEP of each conversation: a restart forgets
 them, and nothing of anyone's messages is written to disk or the log.
@@ -40,11 +41,13 @@ class Conversations:
         self.channel_names = {}  # slot -> the radio's name for it
         self._channels = {}  # slot -> deque of messages, oldest first
         self._direct = {}  # key prefix (12 hex) -> {"name", "messages": deque}
+        self.chatting = set()  # key prefixes messaged from the console: what they send that isn't a command is chat
 
-    def _entry(self, sender, text, own, when, payload=None):
+    def _entry(self, sender, text, own, when, payload=None, status=None):
         payload = payload or {}
         return {"time": time.time() if when is None else when, "sender": sender, "text": text, "own": own,
-                "hops": None if own else _hops(payload), "snr": None if own else payload.get("SNR")}
+                "hops": None if own else _hops(payload), "snr": None if own else payload.get("SNR"),
+                "status": status}
 
     def _channel(self, slot):
         return self._channels.setdefault(slot, deque(maxlen=self.keep))
@@ -64,9 +67,12 @@ class Conversations:
         sender, text = split_sender(payload.get("text", ""))
         self._channel(slot).append(self._entry(sender, text, False, when, payload))
 
-    def channel_sent(self, slot, text, when=None):
-        """Add a message this node posted to a channel slot."""
-        self._channel(slot).append(self._entry(self.node_name, text, True, when))
+    def channel_sent(self, slot, text, when=None, status="sent"):
+        """Add a message this node posted to a channel slot; returns it, so
+        its status can be changed."""
+        entry = self._entry(self.node_name, text, True, when, status=status)
+        self._channel(slot).append(entry)
+        return entry
 
     def direct_heard(self, payload, name=None, when=None):
         """Add a CONTACT_MSG_RECV event's payload, from the contact called name."""
@@ -76,9 +82,19 @@ class Conversations:
         convo = self._contact(prefix, name)
         convo["messages"].append(self._entry(convo["name"], payload.get("text", ""), False, when, payload))
 
-    def direct_sent(self, key, text, name=None, when=None):
-        """Add a direct message this node sent to the contact with this key."""
-        self._contact(key, name)["messages"].append(self._entry(self.node_name, text, True, when))
+    def direct_sent(self, key, text, name=None, when=None, status="sending"):
+        """Add a direct message this node sent to the contact with this key;
+        returns it, so its status can be changed."""
+        entry = self._entry(self.node_name, text, True, when, status=status)
+        self._contact(key, name)["messages"].append(entry)
+        return entry
+
+    def chat_with(self, key):
+        """Mark the contact with this key as chatted with from the console."""
+        self.chatting.add(key[:12].lower())
+
+    def is_chatting(self, prefix):
+        return prefix[:12].lower() in self.chatting
 
     def snapshot(self):
         """Everything kept, for the console: {"node", "channels": [{"id",

@@ -33,15 +33,15 @@ class MeshLinkTest(unittest.IsolatedAsyncioTestCase):
                       "remove the impostor from the radio)", self.out.getvalue())
 
     async def test_send_logs_delivery(self):
-        await self.link.send(full_key(DANA), "hello")
+        self.assertIs(await self.link.send(full_key(DANA), "hello"), True)
         self.assertEqual(self.radio.sent, [("Dana", "hello")])
         self.assertIn(f"(reply to {DANA} delivered)", self.out.getvalue())
         self.radio.ack_result = None
-        await self.link.send(full_key(DANA), "again", what="notice")
+        self.assertIs(await self.link.send(full_key(DANA), "again", what="notice"), False)
         self.assertIn(f"(notice to {DANA} not acknowledged after retries)", self.out.getvalue())
 
     async def test_send_to_no_contact(self):
-        await self.link.send("c0ffeec0ffee", "hello")
+        self.assertIs(await self.link.send("c0ffeec0ffee", "hello"), False)
         self.assertEqual(self.radio.sent, [])
         self.assertIn("(no contact c0ffeec0ffee to send reply to", self.out.getvalue())
 

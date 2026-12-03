@@ -11,6 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 from mesh_contingency.web import ConsoleSettings, launch, load_console
+from mesh_contingency.web import server as server_module
 from mesh_contingency.web.server import COOKIE, ConsoleServer
 
 KEY = "k" * 43
@@ -75,8 +76,91 @@ class AnswerTest(unittest.TestCase):
         # Another Host (DNS rebinding) or port, even with the key.
         for host in ("evil.example:8737", "127.0.0.1:9999", "127.0.0.1"):
             self.assertEqual(self.ask(cookie=KEY, host=host)[0], 421)
-        self.assertEqual(self.ask(method="POST", cookie=KEY)[0], 405)
+        self.assertEqual(self.ask(method="POST", cookie=KEY)[0], 405)  # nothing to send with
+        self.assertEqual(self.ask(method="PUT", cookie=KEY)[0], 405)
         self.assertEqual(self.server.answer("nonsense\r\n\r\n")[0], 400)
+
+
+class SendTest(unittest.TestCase):
+    def setUp(self):
+        self.sent = []
+        self.why = None
+
+        def send(to, text):
+            self.sent.append((to, text))
+            return self.why
+
+        def favorite(to, on):
+            self.favorites.append((to, on))
+            return self.why
+
+        self.favorites = []
+        self.server = ConsoleServer(8737, lambda: {}, key=KEY, send=send, favorite=favorite)
+
+    def post(self, body=b'{"to": "ch0", "text": "hi"}', path="/api/send", cookie=KEY,
+             kind="application/json", origin="http://127.0.0.1:8737", site="same-origin"):
+        head = f"POST {path} HTTP/1.1\r\nHost: 127.0.0.1:8737\r\nContent-Length: {len(body)}\r\n"
+        for name, value in (("Cookie", cookie and f"{COOKIE}={cookie}"), ("Content-Type", kind),
+                            ("Origin", origin), ("Sec-Fetch-Site", site)):
+            if value:
+                head += f"{name}: {value}\r\n"
+        status, _, answer = self.server.answer(head + "\r\n", body)
+        return status, answer
+
+    def test_sends(self):
+        status, answer = self.post()
+        self.assertEqual((status, json.loads(answer)), (202, {"ok": True}))
+        self.assertEqual(self.sent, [("ch0", "hi")])
+        # Without an Origin or Sec-Fetch-Site (an older browser), and from localhost.
+        self.assertEqual(self.post(origin=None, site=None)[0], 202)
+        self.assertEqual(self.post(origin="http://localhost:8737")[0], 202)
+        self.assertEqual(self.post(kind="application/json; charset=utf-8")[0], 202)
+
+    def test_why_not(self):
+        self.why = "Type a message first."
+        status, answer = self.post()
+        self.assertEqual((status, json.loads(answer)), (400, {"error": "Type a message first."}))
+
+    def test_refused(self):
+        for case, expected in (
+                ({"cookie": None}, 403),
+                ({"cookie": "wrong"}, 403),
+                ({"origin": "https://evil.example"}, 403),
+                ({"origin": "http://127.0.0.1:9999"}, 403),
+                ({"site": "cross-site"}, 403),
+                ({"site": "same-site"}, 403),
+                ({"kind": "text/plain"}, 415),  # a form or a simple request from another page
+                ({"kind": None}, 415),
+                ({"path": "/api/conversations"}, 405),
+                ({"body": b"not json"}, 400),
+                ({"body": b'{"to": "ch0"}'}, 400),
+                ({"body": b'{"to": 1, "text": "hi"}'}, 400),
+                ({"body": b"[]"}, 400)):
+            with self.subTest(case):
+                self.assertEqual(self.post(**case)[0], expected)
+        self.assertEqual(self.sent, [])
+
+    def test_favorite(self):
+        status, answer = self.post(b'{"to": "dmd0d0d0d0d0d0", "favorite": true}', path="/api/favorite")
+        self.assertEqual((status, json.loads(answer)), (202, {"ok": True}))
+        self.assertEqual(self.favorites, [("dmd0d0d0d0d0d0", True)])
+        for body in (b'{"to": "dmd0d0d0d0d0d0", "favorite": 1}', b'{"to": "dmd0d0d0d0d0d0"}',
+                     b'{"to": "ch0", "text": "hi"}'):
+            with self.subTest(body=body):
+                self.assertEqual(self.post(body, path="/api/favorite")[0], 400)
+        self.assertEqual(self.post(b'{"to": "x", "favorite": true}', path="/api/favorite",
+                                   origin="https://evil.example")[0], 403)
+        self.assertEqual(self.post(b'{"to": "x", "favorite": true}', path="/api/favorite", kind="text/plain")[0], 415)
+        self.why = "Pick a contact."
+        status, answer = self.post(b'{"to": "ch0", "favorite": false}', path="/api/favorite")
+        self.assertEqual((status, json.loads(answer)), (400, {"error": "Pick a contact."}))
+        self.assertEqual(self.sent, [])
+
+    def test_read_only_without_send(self):
+        server = ConsoleServer(8737, lambda: {}, key=KEY)
+        head = (f"POST /api/send HTTP/1.1\r\nHost: 127.0.0.1:8737\r\nCookie: {COOKIE}={KEY}\r\n"
+                "Content-Type: application/json\r\n\r\n")
+        self.assertEqual(server.answer(head, b'{"to": "ch0", "text": "hi"}')[0], 405)
 
 
 class ServerTest(unittest.IsolatedAsyncioTestCase):
@@ -106,6 +190,28 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("default-src 'none'", csp)
         await server.stop()
         self.assertFalse(url_file.exists())
+
+    async def test_a_message_through_the_socket(self):
+        sent = []
+        server = ConsoleServer(free_port(), lambda: {}, key=KEY, send=lambda to, text: sent.append((to, text)))
+        await server.start()
+        self.addAsyncCleanup(server.stop)
+
+        async def post(body, length=None):
+            reader, writer = await asyncio.open_connection("127.0.0.1", server.port)
+            writer.write((f"POST /api/send HTTP/1.1\r\nHost: 127.0.0.1:{server.port}\r\n"
+                          f"Cookie: {COOKIE}={KEY}\r\nContent-Type: application/json\r\n"
+                          f"Content-Length: {len(body) if length is None else length}\r\n\r\n").encode() + body)
+            await writer.drain()
+            answer = await reader.read()
+            writer.close()
+            return answer.split(b" ", 2)[1]
+
+        self.assertEqual(await post('{"to": "dmd0d0d0d0d0d0", "text": "Héllo"}'.encode()), b"202")
+        self.assertEqual(sent, [("dmd0d0d0d0d0d0", "Héllo")])
+        self.assertEqual(await post(b"x" * 10, length=server_module.MAX_BODY + 1), b"413")
+        self.assertEqual(await post(b"", length="ten"), b"400")
+        self.assertEqual(len(sent), 1)
 
     async def test_a_slow_client_is_dropped(self):
         server = ConsoleServer(free_port(), dict)

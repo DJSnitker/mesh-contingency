@@ -39,8 +39,9 @@ flood = true         # flood (across the mesh) or zero-hop (in direct range)
 at_startup = true    # also advert when the bot starts (not again within 30 min)
 
 # The console: the radio's conversations (channels, and direct messages to
-# the node) in a browser on this computer, read only. Open it with
-# mesh-contingency-console. Kept in memory only; a restart forgets them.
+# the node) and contacts in a browser on this computer, which can message
+# them as the node. Open it with mesh-contingency-console. Kept in memory
+# only; a restart forgets them.
 [console]
 enabled = false      # true to turn it on
 port = 8737          # on 127.0.0.1 only

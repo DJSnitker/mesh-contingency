@@ -34,7 +34,7 @@ companion radio on a Linux computer's USB port:
 - Anyone can direct-message it `wx` and a zipcode or county for the
   weather there now.
 - On its own computer, `mesh-contingency-console` shows the radio's
-  conversations in a browser: its channels and the direct messages to it.
+  conversations and contacts in a browser, and messages them as the node.
 
 Earlier versions did much more: users, a mailbox, email, check-ins, a full
 web console, and phone and desktop apps. All of it is kept on the git tag
@@ -164,7 +164,8 @@ adds the admins' radios when they advert, and nobody else.
 ## Commands
 
 The node answers direct messages: the admin commands from its admins, and
-`wx` from anyone. Anything else gets `unrecognized user or function`.
+`wx` from anyone. Anything else gets `unrecognized user or function`
+(except from someone you're chatting with from the [console](#console)).
 
 | Command | Who can run it (example config) | What it does |
 |---|---|---|
@@ -212,10 +213,11 @@ wx = { permission = "public" }
 
 ## Console
 
-A read-only page, in a browser on the node's own computer, of the radio's
+A page, in a browser on the node's own computer, of the radio's
 conversations: every channel on the radio (Public and any others), with the
-node's own posts, and the direct messages people send the node with its
-replies. Turn it on in `config.toml`, then restart:
+node's own posts, the direct messages people send the node with its
+replies, and the radio's contacts. You can message a channel or a contact
+from it, as the node. Turn it on in `config.toml`, then restart:
 
 ```toml
 [console]
@@ -234,7 +236,31 @@ every few seconds and marks conversations with new messages.
 - **Nothing is saved.** The newest 200 messages of each conversation are
   kept in memory from when the bot starts; a restart forgets them. They're
   never written to disk or the log.
-- **It only reads.** You can't send from it; use your radio, or `alert`.
+- **Messaging.** Pick a channel, or a contact under Contacts, and type. A
+  message goes out from the node, as one message: on a channel as
+  `<node name>: <text>`, so a little shorter than to a contact (the counter
+  shows how much is left). Each of yours shows how it went: `delivered` or
+  `not delivered` to a contact (it's retried until the radio hears an ack),
+  `sent` or `not sent` on a channel (the mesh doesn't ack those). Only
+  companion radios can be messaged; repeaters, room servers and sensors are
+  listed but greyed out.
+- **Chat.** Once you've messaged someone from the console, what they send
+  back that isn't a command they may run is chat: it shows in the console,
+  and the node doesn't answer it with `unrecognized user or function`.
+  Commands they may run, like `wx`, still answer. Until the bot restarts.
+- **Two tabs**, like the MeshCore app: Channels, and Contacts (your
+  direct messages, then every contact on the radio). A tab shows how many
+  unread messages it has.
+- **Contacts** show their kind, when their last advert was heard and how
+  many hops away they are. Search them by name or key, show only one kind
+  (or only favorites), and sort them by when they were last heard, by your
+  latest messages with them, or by name. The page remembers your choice in
+  that browser.
+- **Favorites** come first in the list. Pick a contact (any kind) and press
+  `☆ Favorite`. The mark is kept on the radio, in the contact's favorite
+  flag, not in the browser, so it lasts through restarts.
+- **The log** says where each message went and how many characters it had,
+  never what it said, and which contacts were made favorites.
 - The radio only hands over channel messages for the channels in its slots.
 
 ## Update

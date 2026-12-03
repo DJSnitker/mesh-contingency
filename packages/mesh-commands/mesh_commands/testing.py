@@ -93,6 +93,12 @@ class FakeCommands:
                     del known[k]
         return self.radio.remove_contact_result
 
+    async def change_contact_flags(self, contact, flags):
+        self.radio.flag_changes.append((contact["public_key"], flags))
+        if self.radio.flags_result.type != EventType.ERROR:
+            self.radio.details.setdefault(contact["public_key"], {})["flags"] = flags
+        return self.radio.flags_result
+
     async def reset_path(self, key):
         self.radio.paths_reset.append(key)
         return self.radio.reset_path_result
@@ -189,6 +195,7 @@ class FakeMeshCore:
         self.channel_sent = []  # (slot, text)
         self.removed = []  # keys
         self.paths_reset = []  # keys
+        self.flag_changes = []  # (key, flags)
         self.settings_calls = []  # (call, its arguments), for the radio command
         self.get_contacts_calls = 0
         # Results the radio returns
@@ -198,6 +205,7 @@ class FakeMeshCore:
         self.advert_result = event(EventType.OK)
         self.remove_contact_result = event(EventType.OK)
         self.reset_path_result = event(EventType.OK)
+        self.flags_result = event(EventType.OK)
         self.settings_result = event(EventType.OK)
         self.channel_result = event(EventType.OK)
         self.device_info = {"max_contacts": 350, "model": "Test Board", "ver": "v1.9"}
