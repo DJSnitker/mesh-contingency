@@ -26,6 +26,8 @@ from meshcore import EventType
 from .alerts import message_limit
 from .contacts import NODE_TYPES, TYPE_NAMES
 
+MESSAGEABLE = {NODE_TYPES["chat"], NODE_TYPES["room"]}  # a room server takes posts from who logged in
+
 CONTACTS_EVERY = 60  # seconds between asking the radio for its contacts while the page is open
 KEY_PREFIX = 12
 HEX = set("0123456789abcdef")
@@ -73,7 +75,7 @@ class ConsoleChat:
                          "name": contact.get("adv_name") or key[:KEY_PREFIX],
                          "type": TYPE_NAMES.get(contact.get("type"), ""),
                          "heard": contact.get("last_advert") or None, "hops": hops if hops >= 0 else None,
-                         "can_message": contact.get("type") == NODE_TYPES["chat"],
+                         "can_message": contact.get("type") in MESSAGEABLE,
                          "favorite": bool(contact.get("flags", 0) & FAVORITE)})
         return sorted(rows, key=lambda row: (-(row["heard"] or 0), row["name"].lower()))
 
@@ -129,9 +131,9 @@ class ConsoleChat:
         if why:
             return why
         prefix = to[2:].lower()
-        if contact.get("type") != NODE_TYPES["chat"]:
+        if contact.get("type") not in MESSAGEABLE:
             kind = TYPE_NAMES.get(contact.get("type"), "that kind of node")
-            return f"Only companion radios can be messaged from here, not a {kind}."
+            return f"Only companion radios and room servers can be messaged from here, not a {kind}."
         if len(text) > MAX_REPLY_LEN:
             return f"Too long for one message: {len(text)} characters, at most {MAX_REPLY_LEN}."
         key = contact["public_key"].lower()

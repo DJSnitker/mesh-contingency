@@ -223,7 +223,11 @@ function drawCompose(convo, c) {
   const limit = isChannel ? data.limits.channel : data.limits.direct;
   const input = $("text");
   input.maxLength = limit;
-  input.placeholder = isChannel ? `Message ${convo.name} as ${data.node}` : `Message ${convo.name}`;
+  const room = c && c.type === "room";
+  const loggedIn = room && data.radio && data.radio.logged_in[c.key];
+  input.placeholder = isChannel ? `Message ${convo.name} as ${data.node}`
+    : room ? (loggedIn ? `Post in ${convo.name}` : `Post in ${convo.name} (log in from Actions first)`)
+      : `Message ${convo.name}`;
   $("counter").textContent = `${input.value.length}/${limit}`;
 }
 
@@ -402,6 +406,17 @@ function fillRadio() {
   form("set_position").elements.lon.value = r.lon ?? "";
   form("set_position").elements.share.checked = r.share_position;
   form("manual_add").elements.on.checked = r.manual_add;
+  $("autoadd").hidden = !r.autoadd;
+  for (const [kind, on] of Object.entries(r.autoadd || {})) form("set_autoadd").elements[kind].checked = on;
+  for (const [part, mode] of Object.entries(r.telemetry || {})) {
+    const select = form("set_telemetry").elements[part];
+    if (!select.options.length) {
+      for (const [value, label] of [[0, "No one"], [1, "Contacts allowed it"], [2, "Anyone"]]) {
+        select.append(new Option(label, value));
+      }
+    }
+    select.value = String(mode ?? 0);
+  }
   const preset = $("preset");
   if (preset.options.length === 1) {
     for (const title of r.presets) preset.append(new Option(title, title));
@@ -461,7 +476,8 @@ function formParams(form) {
   const params = {};
   for (const input of form.elements) {
     if (!input.name) continue;
-    params[input.name] = input.type === "checkbox" ? input.checked : input.value.trim();
+    params[input.name] = input.type === "checkbox" ? input.checked
+      : input.hasAttribute("data-number") ? Number(input.value) : input.value.trim();
   }
   if (form.dataset.action === "set_radio") {
     return params.preset ? { preset: params.preset }
@@ -510,7 +526,25 @@ function drawMenu() {
       add("Status", "node_status");
       add("Telemetry", "telemetry");
       if (c.type === "repeater") add("Neighbours", "neighbours");
-      if (role === "admin") add("Access list", "access");
+      if (role === "admin") {
+        add("Access list", "access");
+        const cli = el("form", "menu-login");
+        const line = el("input", null);
+        line.type = "text";
+        line.maxLength = 120;
+        line.placeholder = "Command, e.g. get tx";
+        line.autocomplete = "off";
+        line.setAttribute("aria-label", `Command for ${c.name}`);
+        const go = el("button", "menu-item", "Send the command");
+        go.type = "submit";
+        cli.append(line, go);
+        cli.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          if (!line.value.trim()) return;
+          if (await radio("cli", { to: c.id, command: line.value }, `Command on ${c.name}`, go)) line.select();
+        });
+        items.push(cli);
+      }
       add("Log out", "logout");
     } else {
       const login = el("form", "menu-login");

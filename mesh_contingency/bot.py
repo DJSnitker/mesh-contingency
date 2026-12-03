@@ -37,7 +37,7 @@ from .console import (
     watch_console,
 )
 from .contacts import add_admins
-from .conversations import Conversations
+from .conversations import ROOM_POST, Conversations
 from .radio_control import RadioControl
 from .state import State, duration
 from .web import load_console
@@ -334,7 +334,11 @@ def listen_for_console(mc, conversations, link):
     async def on_direct(event):
         payload = event.payload or {}
         contact = mc.get_contact_by_key_prefix(payload.get("pubkey_prefix", ""))
-        conversations.direct_heard(payload, (contact or {}).get("adv_name"))
+        author = None
+        if payload.get("txt_type") == ROOM_POST and payload.get("signature"):  # who wrote it, by key prefix
+            writer = mc.get_contact_by_key_prefix(payload["signature"])
+            author = (writer or {}).get("adv_name") or payload["signature"]
+        conversations.direct_heard(payload, (contact or {}).get("adv_name"), author=author)
 
     mc.subscribe(EventType.CHANNEL_MSG_RECV, on_channel)
     mc.subscribe(EventType.CONTACT_MSG_RECV, on_direct)

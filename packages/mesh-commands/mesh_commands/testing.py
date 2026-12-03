@@ -231,9 +231,11 @@ class FakeMeshCore:
         for handler in self.handlers.get(event_type, []):
             await handler(event(event_type, payload))
 
-    async def dm(self, prefix, text):
-        """Deliver a direct message from the given pubkey prefix."""
-        await self.deliver(EventType.CONTACT_MSG_RECV, {"type": "PRIV", "pubkey_prefix": prefix, "text": text})
+    async def dm(self, prefix, text, **more):
+        """Deliver a direct message from the given pubkey prefix; more adds
+        to its payload (txt_type, signature)."""
+        await self.deliver(EventType.CONTACT_MSG_RECV, {"type": "PRIV", "pubkey_prefix": prefix, "text": text,
+                                                        "txt_type": 0, **more})
 
     async def ensure_contacts(self):
         pass

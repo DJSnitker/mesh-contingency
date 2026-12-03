@@ -69,6 +69,24 @@ class MoreCommands(FakeCommands):
         return event(EventType.STATS_RADIO, {"noise_floor": -110, "last_rssi": -80, "last_snr": 9.25,
                                              "tx_air_secs": 600, "rx_air_secs": 3600})
 
+    async def send_cmd(self, contact, command):
+        self.radio.calls.append(("cmd", contact["public_key"], command))
+        return event(EventType.MSG_SENT, {})
+
+    async def send_node_discover_req(self, kinds, prefix_only=True):
+        self.radio.calls.append(("discover", kinds, prefix_only))
+        return event(EventType.MSG_SENT, {"tag": 0x01020304})
+
+    async def get_autoadd_config(self):
+        return self.radio.autoadd_answer
+
+    async def set_autoadd_config(self, flags):
+        self.radio.autoadd_answer = event(EventType.AUTOADD_CONFIG, {"config": flags})
+        return event(EventType.OK)
+
+    async def set_other_params_from_infos(self, infos):
+        return await self._set("set_other_params", **{k: v for k, v in infos.items() if k.startswith("telemetry")})
+
     async def get_stats_packets(self):
         return event(EventType.STATS_PACKETS, {"recv": 10, "sent": 4, "flood_tx": 3, "direct_tx": 1,
                                                "flood_rx": 8, "direct_rx": 2, "recv_errors": None})
@@ -89,11 +107,19 @@ class Radio(FakeMeshCore):
         self.login_answer = event(EventType.LOGIN_SUCCESS, {"is_admin": True})
         self.status_answer = {"uptime": 7200, "bat": 4100, "nb_recv": 5, "nb_sent": 2, "last_snr": 6.0}
         self.trace_tag = None
+        self.self_info.update(telemetry_mode_base=2, telemetry_mode_loc=0, telemetry_mode_env=1)
+        self.autoadd_answer = event(EventType.AUTOADD_CONFIG, {"config": 0x04})
+        self.cli_reply = event(EventType.CONTACT_MSG_RECV, {"text": "> 22\nOK"})
+        self.discovered = []
 
     def pop_pending_contact(self, key):
         return self.pending_contacts.pop(key, None)
 
     async def wait_for_event(self, event_type, filters=None, timeout=None):
+        if event_type == EventType.CONTACT_MSG_RECV and filters == {"pubkey_prefix": HILL, "txt_type": 1}:
+            return self.cli_reply
+        if event_type == EventType.DISCOVER_RESPONSE and filters == {"tag": "04030201"}:
+            return event(event_type, self.discovered.pop(0)) if self.discovered else None
         if event_type == EventType.TRACE_DATA and filters == {"tag": self.trace_tag}:
             return event(EventType.TRACE_DATA, {"path": [{"hash": "a1", "snr": 8.0}, {"hash": "b2", "snr": 5.5},
                                                          {"snr": 4.25}]})
@@ -294,6 +320,59 @@ class HelpersTest(unittest.TestCase):
         self.assertEqual(telemetry_lines([{"channel": 1, "type": "gps", "value": {"latitude": 32.4}}]),
                          ["channel 1: gps latitude 32.4"])
         self.assertEqual(telemetry_lines(None), ["no telemetry"])
+
+    async def test_command_line(self):
+        self.assertEqual(self.control.do("cli", {"to": "dm" + HILL, "command": "get tx"}),
+                         "Log in to Hilltop as admin first.")
+        await self.run_it("login", to="dm" + HILL, password="")
+        self.assertEqual(self.control.do("cli", {"to": "dm" + DANA, "command": "get tx"}),
+                         "Only repeaters, room servers and sensors answer that.")
+        self.assertEqual(self.control.do("cli", {"to": "dm" + HILL, "command": "  "}), "A command is 1 to 120 bytes.")
+        self.assertEqual(await self.run_it("cli", to="dm" + HILL, command=" password  hunter2 "),
+                         ("done", ["> 22", "OK"]))
+        self.assertIn(("cmd", full_key(HILL), "password hunter2"), self.radio.calls)
+        self.assertEqual(self.jobs.snapshot()["runs"][0]["title"], "Command on Hilltop")
+        self.assertNotIn("hunter2", self.out.getvalue())
+        self.radio.cli_reply = None
+        self.assertEqual(await self.run_it("cli", to="dm" + HILL, command="get tx"),
+                         ("failed", ["Command on Hilltop: no reply; it may be out of range, or the login has lapsed"]))
+
+    async def test_discover(self):
+        self.assertEqual(await self.run_it("discover"), ("done", ["No node in direct range answered."]))
+        self.radio.discovered = [
+            {"pubkey": "c3" * 32, "node_type": 1, "SNR": 2.5, "RSSI": -100, "SNR_in": 3.0},
+            {"pubkey": full_key(HILL), "node_type": 2, "SNR": 9.0, "RSSI": -70, "SNR_in": 8.25}]
+        status, lines = await self.run_it("discover")
+        self.assertEqual(lines, ["Hilltop (repeater): heard here at SNR 9 dB, RSSI -70 dBm; "
+                                 "it heard this node at SNR 8.25 dB",
+                                 "c3c3c3c3c3c3 (chat, not added): heard here at SNR 2.5 dB, RSSI -100 dBm; "
+                                 "it heard this node at SNR 3 dB"])
+        self.assertIn(("discover", 0xFF, False), self.radio.calls)
+
+    async def test_adding_by_kind(self):
+        self.assertEqual(self.control.snapshot()["autoadd"],
+                         {"chat": False, "repeater": True, "room": False, "sensor": False, "overwrite": False})
+        self.assertEqual(self.control.do("set_autoadd", {"chat": True}), "Say on or off for each kind.")
+        status, lines = await self.run_it("set_autoadd", chat=True, repeater=True, room=False, sensor=False,
+                                          overwrite=True)
+        self.assertEqual(lines, ["With manual add on, it adds companions and repeaters by itself.",
+                                 "When the contact list is full, the oldest non-favorite makes room."])
+        self.assertEqual(self.control.snapshot()["autoadd"]["chat"], True)
+        self.radio.autoadd_answer = event(EventType.ERROR, {})  # older firmware
+        await self.control.start()
+        self.assertIsNone(self.control.snapshot()["autoadd"])
+        self.assertEqual(self.control.do("set_autoadd", {}),
+                         "This radio's firmware can't add by type; update it to use this.")
+
+    async def test_telemetry_sharing(self):
+        self.assertEqual(self.control.snapshot()["telemetry"], {"base": 2, "loc": 0, "env": 1})
+        self.assertEqual(self.control.do("set_telemetry", {"base": 3, "loc": 0, "env": 0}),
+                         "Say who may have each: 0 no one, 1 contacts allowed it, 2 anyone.")
+        self.assertEqual(self.control.do("set_telemetry", {"base": True, "loc": 0, "env": 0}),
+                         "Say who may have each: 0 no one, 1 contacts allowed it, 2 anyone.")
+        self.assertEqual(await self.run_it("set_telemetry", base=0, loc=2, env=0),
+                         ("done", ["Battery: no one", "Location: anyone who asks", "Sensors: no one"]))
+        self.assertEqual(self.control.snapshot()["telemetry"], {"base": 0, "loc": 2, "env": 0})
 
     def test_leaves_out_the_dangerous_ones(self):
         self.assertFalse({"factory_reset", "export_private_key", "import_private_key"} & radio_control.ACTIONS)

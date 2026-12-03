@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- `MeshLink.listen` hands over only plain direct messages: not a room
+  server's posts (`txt_type` 2) or a repeater's command-line replies (1).
+  Before, once the radio was logged in to a room server, a post such as
+  `help` in the room ran as a command and the reply was posted in the room.
+- `testing.FakeMeshCore.dm` takes more of the payload (`txt_type`,
+  `signature`).
+
 ## 0.2.0 - 2026-12-03
 
 - `MeshLink.send` returns whether the message was delivered (`True` once

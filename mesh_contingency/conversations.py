@@ -19,6 +19,8 @@ from collections import deque
 KEEP = 200  # messages kept per conversation
 DIRECT_RADIO = 255  # the path length the radio gives a message that came through no repeater
 
+CLI_REPLY, ROOM_POST = 1, 2  # a direct message's txt_type
+
 
 def split_sender(text):
     """(sender, message) for a channel message's text; sender is None if it
@@ -74,13 +76,15 @@ class Conversations:
         self._channel(slot).append(entry)
         return entry
 
-    def direct_heard(self, payload, name=None, when=None):
-        """Add a CONTACT_MSG_RECV event's payload, from the contact called name."""
+    def direct_heard(self, payload, name=None, when=None, author=None):
+        """Add a CONTACT_MSG_RECV event's payload, from the contact called
+        name; for a room server's post, author is who wrote it. A repeater's
+        command-line reply isn't chat, and isn't kept."""
         prefix = payload.get("pubkey_prefix", "")
-        if not prefix:
+        if not prefix or payload.get("txt_type") == CLI_REPLY:
             return
         convo = self._contact(prefix, name)
-        convo["messages"].append(self._entry(convo["name"], payload.get("text", ""), False, when, payload))
+        convo["messages"].append(self._entry(author or convo["name"], payload.get("text", ""), False, when, payload))
 
     def direct_sent(self, key, text, name=None, when=None, status="sending"):
         """Add a direct message this node sent to the contact with this key;

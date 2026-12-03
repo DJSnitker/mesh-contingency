@@ -14,6 +14,8 @@ from meshcore import EventType
 from .command import Sender
 from .replies import MAX_REPLY_LEN
 
+PLAIN = 0  # a direct message's txt_type: 1 is a repeater's command-line reply, 2 a room server's post
+
 
 class MeshLink:
     """Direct messages through one connected radio: sending (one at a time,
@@ -89,11 +91,16 @@ class MeshLink:
 
     def listen(self, dispatcher):
         """Hand every direct message the radio receives to dispatcher.handle.
-        Channel messages are not listened to. Call the radio's
-        start_auto_message_fetching() afterwards."""
+        Channel messages are not listened to, and neither are a room
+        server's posts or a repeater's command-line replies: they come as
+        direct messages too, but answering one would post in the room or
+        talk to the repeater. Call the radio's start_auto_message_fetching()
+        afterwards."""
 
         async def on_message(event):
-            msg = event.payload
+            msg = event.payload or {}
+            if msg.get("txt_type", PLAIN) != PLAIN:
+                return
             prefix = msg.get("pubkey_prefix", "").lower()
             await dispatcher.handle(prefix, await self.sender_of(prefix), msg.get("text", ""))
 

@@ -117,7 +117,8 @@ class ConsoleChatTest(unittest.IsolatedAsyncioTestCase):
                 ("ch5", "hi", "That channel isn't on the radio."),
                 ("ch0", too_long_channel, f"at most {message_limit(self.radio)}"),
                 ("dm" + DANA, "x" * (MAX_REPLY_LEN + 1), f"at most {MAX_REPLY_LEN}"),
-                ("dm" + RELAY, "hi", "Only companion radios can be messaged from here, not a repeater."),
+                ("dm" + RELAY, "hi", "Only companion radios and room servers can be messaged from here, not a "
+                                     "repeater."),
                 ("dm" + "bb" * 6, "hi", "That contact isn't on the radio any more."),
                 ("dmd0d0", "hi", "Pick a contact."),
                 ("dm" + "zz" * 6, "hi", "Pick a contact."),
@@ -176,6 +177,36 @@ class ConsoleChatTest(unittest.IsolatedAsyncioTestCase):
             with self.subTest(to=to):
                 self.assertIn(why, self.chat.favorite(to, True))
         self.assertEqual(self.radio.flag_changes, [])
+
+
+
+class RoomServerTest(unittest.IsolatedAsyncioTestCase):
+    """Once logged in to a room server, its posts come as direct messages."""
+
+    async def test_posts_are_kept_with_who_wrote_them_and_never_answered(self):
+        from mesh_contingency.bot import listen_for_console
+
+        room = "e1e1e1e1e1e1"
+        radio = FakeMeshCore({DANA: "Dana", room: "Town Room"})
+        radio.details = {full_key(room): {"type": 3}}
+        link = MeshLink(radio)
+        convos = Conversations(node_name="Node")
+        answered = []
+
+        class Commands:
+            async def handle(self, prefix, sender, text):
+                answered.append(text)
+
+        listen_for_console(radio, convos, link)
+        link.listen(Commands())
+        await radio.dm(room, "help", txt_type=2, signature=DANA[:8])
+        await radio.dm(room, "who wrote this?", txt_type=2, signature="99999999")
+        self.assertEqual(answered, [])  # a post that looks like a command isn't run
+        messages = convos.snapshot()["direct"][0]["messages"]
+        self.assertEqual([(m["sender"], m["text"]) for m in messages],
+                         [("Dana", "help"), ("99999999", "who wrote this?")])
+        console = ConsoleChat(radio, link, convos)
+        self.assertTrue(next(c for c in console.contacts() if c["key"] == room)["can_message"])
 
 
 if __name__ == "__main__":

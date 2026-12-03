@@ -274,7 +274,11 @@ every few seconds and marks conversations with new messages.
 - **Radio…** opens the radio panel, to run the radio from the console
   instead of the MeshCore app:
   - its name, TX power, position (and whether adverts carry it), manual-add
-    mode, its clock, a reboot, and its statistics;
+    mode and which kinds of node it still adds by itself (on firmware that
+    has it), who may ask it for its battery, location and sensor telemetry,
+    its clock, a reboot, and its statistics;
+  - **Nearby nodes**: asks the nodes in direct range to answer, with how
+    well each hears this node and how well it's heard;
   - its frequency settings, from MeshCore's presets or the four values. It
     asks first: a node on other settings than the mesh hears no one. The
     radio reboots to use them, and the bot restarts with it;
@@ -287,7 +291,11 @@ every few seconds and marks conversations with new messages.
   share it with radios in range, show its card, or remove it from the radio.
   For a repeater, room server or sensor: log in (the password goes to the
   radio, never the log), then its status, telemetry, neighbours and, as
-  admin, its access list; log out. A companion's telemetry, if it shares it.
+  admin, its access list and its command line (type `get tx`, `set af 2`
+  and so on; the reply shows on the page, and the log never has the command);
+  log out. A companion's telemetry, if it shares it.
+- **Room servers**: log in from Actions, and the room's posts show in its
+  conversation, each with who wrote it; type to post in the room.
 - Not in the console, on purpose: a factory reset, and exporting or
   importing the radio's private key.
 - **The log** says where each message went and how many characters it had,

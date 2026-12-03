@@ -9,23 +9,26 @@ channels, contacts heard but not added, logins) is in snapshot().
 
 - The radio: its name, TX power, position (and whether adverts carry it),
   frequency settings (a MeshCore preset or the four values; the radio
-  reboots to use them), manual-add mode, its clock, a reboot, and its
+  reboots to use them), manual-add mode and which kinds of node it still
+  adds by itself, who may have its telemetry, its clock, a reboot, and its
   statistics.
 - Channels: add a hashtag channel, or a private one with a key (made up if
   none is given), in the first empty slot; remove one. Public and the alert
   channel can't be removed here.
 - Contacts: add one the radio heard but didn't add (manual-add mode), or
   from a contact card (meshcore://...); remove one; reset its path, find a
-  new one, or trace it; share it with radios in range, or show its card.
+  new one, or trace it; share it with radios in range, or show its card;
+  ask the nodes in direct range to answer (discovery).
 - Repeaters, room servers and sensors: log in (the password goes to the
   radio and nowhere else), and ask for their status, telemetry, neighbours
-  and access list; log out.
+  and access list; as admin, type commands to its command line; log out.
 
 Left out on purpose: a factory reset, and exporting or importing the radio's
 private key. From a browser page, one can't be undone and the other would
 hand over the node's identity.
 
-The log says which action ran, never a password or what a reply held.
+The log says which action ran, never a password, a command typed for a
+repeater, or what a reply held.
 """
 
 import asyncio
@@ -47,6 +50,14 @@ MAX_PASSWORD = 15  # MeshCore's longest password
 BANDWIDTHS = (7.8, 10.4, 15.6, 20.8, 31.25, 41.7, 62.5, 125, 250, 500)  # kHz
 ROLES = {0: "guest", 1: "read-only", 2: "read-write", 3: "admin"}
 SERVERS = {NODE_TYPES["repeater"], NODE_TYPES["room"], NODE_TYPES["sensor"]}
+MAX_CLI = 120  # bytes in a repeater command
+CLI_REPLY = 1  # the txt_type of a repeater's command-line reply
+ANY_TYPE = 0xFF  # node discovery: every kind answers
+DISCOVER_SECONDS = 15
+AUTOADD = {"chat": 0x02, "repeater": 0x04, "room": 0x08, "sensor": 0x10, "overwrite": 0x01}
+KIND_WORDS = {"chat": "companions", "repeater": "repeaters", "room": "room servers", "sensor": "sensors"}
+SHARING = {"base": "Battery", "loc": "Location", "env": "Sensors"}  # telemetry_mode_<part>
+SHARE_WORDS = {0: "no one", 1: "contacts allowed it", 2: "anyone who asks"}
 CARD = "meshcore://"
 
 
@@ -133,6 +144,7 @@ class RadioControl:
         self.channels = []  # [(name, 16-byte key)] by slot, as last read
         self.logged_in = {}  # full key -> role, for nodes logged in to from here
         self._watching_admins = bool(mc.self_info.get("manual_add_contacts"))
+        self.autoadd = None  # the radio's auto-add flags, if its firmware has them
 
     async def start(self):
         """Learn the radio's model and channels, for the page."""
@@ -140,6 +152,7 @@ class RadioControl:
             self.device = (await ask(self.mc.commands.send_device_query(), "say what it is")).payload or {}
         except Refused:
             self.device = {}
+        await self._read_autoadd()
         await self._read_channels()
 
     # --- what the page is shown
@@ -159,6 +172,9 @@ class RadioControl:
             "presets": [title for title, _ in CHOICES],
             "lat": info.get("adv_lat"), "lon": info.get("adv_lon"), "share_position": bool(info.get("adv_loc_policy")),
             "manual_add": bool(info.get("manual_add_contacts")),
+            "autoadd": None if self.autoadd is None else {name: bool(self.autoadd & bit)
+                                                          for name, bit in AUTOADD.items()},
+            "telemetry": {part: info.get(f"telemetry_mode_{part}") for part in SHARING},
             "model": self.device.get("model"), "firmware": " ".join(
                 str(self.device[k]) for k in ("ver", "fw_build") if self.device.get(k)) or None,
             "channels": [{"slot": slot, "name": name or f"slot {slot}", "public": key == PUBLIC_SECRET,
@@ -403,6 +419,53 @@ class RadioControl:
                     for entry in found] or ["no one on the access list"]
         return self._mesh_request(params, "access", "Access list", self.mc.commands.req_acl_sync, lines)
 
+    def _cli(self, params):
+        contact = self._contact(params, servers_only=True)
+        command = " ".join(text(params, "command").split())
+        if not command or len(command.encode()) > MAX_CLI:
+            raise ValueError(f"A command is 1 to {MAX_CLI} bytes.")
+        if self.logged_in.get(contact["public_key"].lower()) != "admin":
+            raise ValueError(f"Log in to {self._label(contact)} as admin first.")
+        prefix = contact["public_key"].lower()[:12]
+
+        async def work():
+            # Its reply comes as a direct message of the command-line kind; listen before sending.
+            reply = asyncio.ensure_future(self.mc.wait_for_event(
+                EventType.CONTACT_MSG_RECV, {"pubkey_prefix": prefix, "txt_type": CLI_REPLY}, MESH_SECONDS))
+            try:
+                await ask(self.mc.commands.send_cmd(contact, command), "send the command")
+            except Refused:
+                reply.cancel()
+                raise
+            found = await reply
+            if found is None:
+                raise Refused("no reply; it may be out of range, or the login has lapsed")
+            return (found.payload or {}).get("text", "").splitlines() or ["(an empty reply)"]
+        # The title and the log never have the command: one may carry a password.
+        return self._start(f"cli:{contact['public_key']}", f"Command on {self._label(contact)}", work)
+
+    def _discover(self, params):
+        async def work():
+            sent = await ask(self.mc.commands.send_node_discover_req(ANY_TYPE, prefix_only=False),
+                             "ask nearby nodes")
+            tag = sent.payload["tag"].to_bytes(4, "little").hex()
+            heard, until = [], time.monotonic() + DISCOVER_SECONDS
+            while (left := until - time.monotonic()) > 0:
+                found = await self.mc.wait_for_event(EventType.DISCOVER_RESPONSE, {"tag": tag}, min(left, 5))
+                if found is None:
+                    break
+                heard.append(found.payload)
+            lines = []
+            for n in sorted(heard, key=lambda n: -(n.get("SNR") or -99)):
+                key = n.get("pubkey", "").lower()
+                known = [c for c in self.mc.contacts.values() if c.get("public_key", "").lower().startswith(key)]
+                name = self._label(known[0]) if len(known) == 1 else key[:12]
+                lines.append(f"{name} ({TYPE_NAMES.get(n.get('node_type'), 'node')}"
+                             f"{'' if known else ', not added'}): heard here at SNR {n.get('SNR', 0):g} dB, "
+                             f"RSSI {n.get('RSSI')} dBm; it heard this node at SNR {n.get('SNR_in', 0):g} dB")
+            return lines or ["No node in direct range answered."]
+        return self._start("discover", "Nearby nodes", work)
+
     # the radio
 
     def _set_name(self, params):
@@ -466,6 +529,42 @@ class RadioControl:
             return ["Manual add on: new nodes wait under Heard until you add them; admins' radios are added."
                     if on else "Manual add off: the radio adds every node it hears."]
         return self._start("manual", "Manual add", work)
+
+    def _set_autoadd(self, params):
+        if self.autoadd is None:
+            raise ValueError("This radio's firmware can't add by type; update it to use this.")
+        flags = 0
+        for name, bit in AUTOADD.items():
+            if not isinstance(params.get(name), bool):
+                raise ValueError("Say on or off for each kind.")
+            flags |= bit if params[name] else 0
+
+        async def work():
+            await ask(self.mc.commands.set_autoadd_config(flags), "change what it adds")
+            await self._read_autoadd()
+            kinds = [KIND_WORDS[name] for name in AUTOADD if name != "overwrite" and flags & AUTOADD[name]]
+            listed = " and ".join([", ".join(kinds[:-1]), kinds[-1]] if len(kinds) > 1 else kinds) or "no one"
+            lines = [f"With manual add on, it adds {listed} by itself."]
+            if flags & AUTOADD["overwrite"]:
+                lines.append("When the contact list is full, the oldest non-favorite makes room.")
+            return lines
+        return self._start("autoadd", "Adding by kind", work)
+
+    def _set_telemetry(self, params):
+        modes = {}
+        for part in SHARING:
+            mode = params.get(part)
+            if mode not in (0, 1, 2) or isinstance(mode, bool):
+                raise ValueError("Say who may have each: 0 no one, 1 contacts allowed it, 2 anyone.")
+            modes[part] = mode
+
+        async def work():
+            infos = dict((await ask(self.mc.commands.send_appstart(), "say its settings")).payload or {})
+            infos.update({f"telemetry_mode_{part}": mode for part, mode in modes.items()})
+            await ask(self.mc.commands.set_other_params_from_infos(infos), "change what it shares")
+            await self._refresh_info()
+            return [f"{SHARING[part]}: {SHARE_WORDS[mode]}" for part, mode in modes.items()]
+        return self._start("telemetry", "Telemetry sharing", work)
 
     def _sync_clock(self, params):
         async def work():
@@ -573,6 +672,13 @@ class RadioControl:
         """Have the radio send its settings again, so self_info shows the change."""
         await ask_or_none(self.mc.commands.send_appstart())
 
+    async def _read_autoadd(self):
+        try:
+            found = await ask_or_none(self.mc.commands.get_autoadd_config())
+        except Exception:  # a radio library without it
+            found = None
+        self.autoadd = found.get("config") if found else None
+
     async def _refresh_contacts(self):
         await ask_or_none(self.mc.commands.get_contacts())
 
@@ -588,7 +694,7 @@ class RadioControl:
 ACTIONS = {"reset_path", "find_path", "trace", "share", "card", "remove_contact", "add_heard", "import_card",
            "login", "logout", "node_status", "telemetry", "neighbours", "access", "set_name", "set_power",
            "set_position", "set_radio", "manual_add", "sync_clock", "reboot", "stats", "add_channel",
-           "remove_channel"}
+           "remove_channel", "cli", "discover", "set_autoadd", "set_telemetry"}
 
 
 async def ask_or_none(request):

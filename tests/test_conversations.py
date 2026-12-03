@@ -45,11 +45,18 @@ class ConversationsTest(unittest.TestCase):
         self.convos.direct_sent(KEY, "79601 Clear", "Dana", when=11)
         self.convos.direct_heard({"pubkey_prefix": "cd" * 6, "text": "help"}, None, when=20)
         self.convos.direct_heard({"text": "no key"})  # ignored
+        self.convos.direct_heard({"pubkey_prefix": KEY[:12], "text": "OK", "txt_type": 1})  # a command-line reply
         direct = self.convos.snapshot()["direct"]
         self.assertEqual([(c["id"], c["key"], c["name"]) for c in direct],
                          [("dm" + "cd" * 6, "cd" * 6, "cd" * 6), ("dm" + KEY[:12], KEY[:12], "Dana")])
         self.assertEqual([(m["sender"], m["text"], m["own"]) for m in direct[1]["messages"]],
                          [("Dana", "wx 79601", False), ("Node", "79601 Clear", True)])
+
+    def test_room_posts_name_who_wrote_them(self):
+        self.convos.direct_heard({"pubkey_prefix": "ee" * 6, "text": "net at 8", "txt_type": 2,
+                                  "signature": "d0d0d0d0"}, "Town Room", when=5, author="Dana")
+        room = self.convos.snapshot()["direct"][0]
+        self.assertEqual((room["name"], room["messages"][0]["sender"]), ("Town Room", "Dana"))
 
     def test_sent_messages_carry_their_status(self):
         entry = self.convos.direct_sent(KEY, "hello", "Dana", when=1)

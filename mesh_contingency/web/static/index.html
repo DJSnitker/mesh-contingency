@@ -143,10 +143,27 @@
           <label class="check"><input name="on" type="checkbox"> Manual add: new nodes wait under
             Heard until you add them (admins' radios are added)</label>
         </form>
+        <form id="autoadd" class="radio-form" data-action="set_autoadd" data-instant hidden>
+          <span class="fine">With manual add on, still add by itself:</span>
+          <label class="check"><input name="chat" type="checkbox"> Companions</label>
+          <label class="check"><input name="repeater" type="checkbox"> Repeaters</label>
+          <label class="check"><input name="room" type="checkbox"> Room servers</label>
+          <label class="check"><input name="sensor" type="checkbox"> Sensors</label>
+          <label class="check"><input name="overwrite" type="checkbox"> When the list is full, replace the oldest
+            non-favorite</label>
+        </form>
+        <form class="radio-form" data-action="set_telemetry" data-instant>
+          <span class="fine">Who may ask this node for its telemetry:</span>
+          <label>Battery <select name="base" data-number></select></label>
+          <label>Location <select name="loc" data-number></select></label>
+          <label>Sensors <select name="env" data-number></select></label>
+        </form>
         <div class="row">
           <button class="radio-button" type="button" data-action="stats">Statistics</button>
           <button class="radio-button" type="button" data-action="sync_clock">Set the clock</button>
           <button class="radio-button" type="button" data-action="card" data-to="self">This node's card</button>
+          <button class="radio-button" type="button" data-action="discover"
+                  title="Ask the nodes in direct range to answer, with how well each hears this one">Nearby nodes</button>
           <button class="radio-button warn" type="button" data-action="reboot"
                   data-confirm="Reboot the radio? The bot restarts too">Reboot</button>
         </div>
