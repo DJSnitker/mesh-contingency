@@ -124,7 +124,7 @@ class RadioControlTest(unittest.IsolatedAsyncioTestCase):
     async def test_snapshot(self):
         snap = self.control.snapshot()
         self.assertEqual((snap["name"], snap["freq"], snap["preset"], snap["model"], snap["firmware"]),
-                         ("test-node", 910.525, "Canada", "Test Board", "v1.9"))
+                         ("test-node", 910.525, "Canada / USA", "Test Board", "v1.9"))
         self.assertEqual([(c["slot"], c["name"], c["public"], c["alert"]) for c in snap["channels"]],
                          [(0, "Public", True, False), (3, "#wx-test", False, True)])
         self.assertEqual(snap["max_channels"], 8)

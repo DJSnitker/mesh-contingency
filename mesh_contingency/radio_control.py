@@ -66,17 +66,29 @@ async def ask(request, what, seconds=LOCAL_SECONDS):
     return result
 
 
+def _choices():
+    """The presets as the console offers them: those with the same four
+    settings as one, titled together ("Canada / USA"), in the feed's order."""
+    grouped = {}
+    for title, *values, _ in PRESETS:
+        grouped.setdefault(tuple(values), []).append(title)
+    return [(" / ".join(titles), values) for values, titles in grouped.items()]
+
+
+CHOICES = _choices()
+
+
 def matching_presets(freq, bw, sf, cr):
-    return [title for title, *values, _ in PRESETS if values == [freq, bw, sf, cr]]
+    return [title for title, values in CHOICES if values == (freq, bw, sf, cr)]
 
 
 def parse_radio(params):
     """(freq, bw, sf, cr) from {"preset": title} or {"freq", "bw", "sf", "cr"};
     raises ValueError saying why not."""
     if params.get("preset"):
-        for title, *values, _ in PRESETS:
-            if title == params["preset"]:
-                return tuple(values)
+        for title, values in CHOICES:
+            if params["preset"] in (title, *title.split(" / ")):
+                return values
         raise ValueError("That isn't one of MeshCore's presets.")
     try:
         freq, bw = float(params["freq"]), float(params["bw"])
@@ -144,7 +156,7 @@ class RadioControl:
             "name": info.get("name", ""), "tx_power": info.get("tx_power"), "max_tx_power": info.get("max_tx_power"),
             "freq": values[0], "bw": values[1], "sf": values[2], "cr": values[3],
             "preset": next(iter(matching_presets(*values)), None) if None not in values else None,
-            "presets": [title for title, *_ in PRESETS],
+            "presets": [title for title, _ in CHOICES],
             "lat": info.get("adv_lat"), "lon": info.get("adv_lon"), "share_position": bool(info.get("adv_loc_policy")),
             "manual_add": bool(info.get("manual_add_contacts")),
             "model": self.device.get("model"), "firmware": " ".join(
