@@ -3,8 +3,9 @@
 answer the admins' direct-message commands, through a companion radio on USB.
 
 Commands come only by direct message. With [console] enabled, the bot also
-keeps the radio's conversations in memory and serves them, read only, to a
-browser on this computer (mesh-contingency-console).
+keeps the radio's conversations in memory and serves them to a browser on
+this computer (mesh-contingency-console), which can message the radio's
+channels and contacts.
 """
 
 import argparse
@@ -22,6 +23,7 @@ from mesh_commands.output import SafeOutput
 from meshcore import EventType, MeshCore
 
 from .alerts import AlertTest, AlertWatcher, NoChannel, channel_slot, load_alert_test, load_alerts, read_channels
+from .chat import ConsoleChat
 from .config import channel_settings, load_admins, load_commands, load_config, retired_settings
 from .console import (
     ADVERTS_FILE,
@@ -224,7 +226,9 @@ async def _main():
     if conversations is not None:
         await name_channels(mc, conversations)
         listen_for_console(mc, conversations, link)
-        console = ConsoleServer(console_settings.port, conversations.snapshot, state.data_dir)
+        chat = ConsoleChat(mc, link, conversations)
+        console = ConsoleServer(console_settings.port, chat.snapshot, state.data_dir, send=chat.send,
+                                favorite=chat.favorite)
         try:
             await console.start()
         except OSError as e:
@@ -255,7 +259,9 @@ async def _main():
     with contextlib.suppress(NotImplementedError):  # not on Windows
         loop.add_signal_handler(signal.SIGTERM, stopping.set)
     mc.subscribe(EventType.DISCONNECTED, on_disconnect)
-    link.listen(Dispatcher(commands, roles, send, registry.disabled))
+    # Someone messaged from the console is chatted with: no reply to what isn't a command.
+    link.listen(Dispatcher(commands, roles, send, registry.disabled,
+                           chatting=conversations.is_chatting if conversations is not None else None))
     await mc.start_auto_message_fetching()
 
     try:
@@ -284,18 +290,17 @@ async def _main():
 
 def logged_sends(link, conversations):
     """link.send and link.send_later, adding each direct message to
-    conversations as it's handed to the radio."""
-    def note(key, text):
-        contact = link.mc.get_contact_by_key_prefix(key)
-        conversations.direct_sent(key, text, (contact or {}).get("adv_name"))
-
+    conversations as it's handed to the radio, and then whether it was
+    delivered."""
     async def send(key, text, what="reply"):
-        note(key, text)
-        await link.send(key, text, what=what)
+        contact = link.mc.get_contact_by_key_prefix(key)
+        entry = conversations.direct_sent(key, text, (contact or {}).get("adv_name"))
+        delivered = await link.send(key, text, what=what)
+        entry["status"] = "delivered" if delivered else "not delivered"
+        return delivered
 
     def send_later(key, text, what="notice"):
-        note(key, text)
-        link.send_later(key, text, what=what)
+        link.in_background(send(key, text, what=what))
 
     return send, send_later
 

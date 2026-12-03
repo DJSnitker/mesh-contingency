@@ -3,24 +3,81 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0d1117">
 <title>Mesh Console</title>
+<link rel="icon" type="image/svg+xml" href="/mark.svg">
 <link rel="stylesheet" href="/app.css">
 <script src="/app.js" defer></script>
 </head>
 <body>
 <header class="top">
-  <div class="title"><strong id="node">Mesh Contingency</strong><span class="sub">conversations on the radio</span></div>
+  <div class="brand">
+    <img src="/mark.svg" alt="" width="30" height="33">
+    <div class="brand-text">
+      <span class="wordmark"><span class="w-mesh">Mesh</span> <span class="w-cont">Contingency</span></span>
+      <span class="sub">Console · <strong id="node">…</strong></span>
+    </div>
+  </div>
   <div id="status" class="status">Loading…</div>
 </header>
 <main class="layout">
-  <nav id="list" class="list" aria-label="Conversations"></nav>
-  <section class="chat" aria-live="polite">
+  <nav class="list" aria-label="Conversations">
+    <div class="tabs" role="tablist" aria-label="Channels or contacts">
+      <button id="tab-channels" class="tab" type="button" role="tab" aria-controls="pane-channels"
+              aria-selected="true">Channels <span id="unread-channels" class="badge" hidden></span></button>
+      <button id="tab-contacts" class="tab" type="button" role="tab" aria-controls="pane-contacts"
+              aria-selected="false">Contacts <span id="unread-contacts" class="badge" hidden></span></button>
+    </div>
+    <div id="pane-channels" class="pane" role="tabpanel" aria-labelledby="tab-channels">
+      <div id="channels"></div>
+    </div>
+    <div id="pane-contacts" class="pane" role="tabpanel" aria-labelledby="tab-contacts" hidden>
+      <div class="filters">
+        <input id="search" class="search" type="search" placeholder="Find a name or key" aria-label="Find a contact"
+               autocomplete="off">
+        <div class="sorting">
+          <select id="kind" aria-label="Show">
+            <option value="all">All</option>
+            <option value="favorite">Favorites</option>
+            <option value="chat">Companions</option>
+            <option value="repeater">Repeaters</option>
+            <option value="room">Room servers</option>
+            <option value="sensor">Sensors</option>
+          </select>
+          <select id="sort" aria-label="Sort by">
+            <option value="heard">Last heard</option>
+            <option value="messages">Last message</option>
+            <option value="name">Name</option>
+          </select>
+        </div>
+      </div>
+      <h2>Messages</h2>
+      <div id="direct"></div>
+      <h2>All contacts <span id="contact-count" class="count"></span></h2>
+      <div id="contacts"></div>
+    </div>
+  </nav>
+  <section class="chat">
     <header class="chat-head">
       <button id="back" class="back" type="button" aria-label="Back to conversations">‹</button>
-      <h1 id="chat-title">Pick a conversation</h1>
+      <span class="dot" aria-hidden="true"></span>
+      <div class="chat-title">
+        <h1 id="chat-title">Pick a conversation</h1>
+        <div id="chat-info" class="chat-info"></div>
+      </div>
+      <button id="star" class="star" type="button" aria-pressed="false" hidden>☆</button>
     </header>
-    <ol id="messages" class="messages"></ol>
+    <ol id="messages" class="messages" aria-live="polite"></ol>
     <p id="empty" class="empty">Messages heard since the bot started show here. Nothing is kept after a restart.</p>
+    <p id="send-error" class="send-error" role="alert" hidden></p>
+    <form id="compose" class="compose" hidden>
+      <div class="compose-row">
+        <input id="text" type="text" autocomplete="off" aria-label="Message">
+        <span id="counter" class="counter"></span>
+        <button id="send" type="submit">Send</button>
+      </div>
+    </form>
+    <p id="no-compose" class="no-compose" hidden></p>
   </section>
 </main>
 </body>

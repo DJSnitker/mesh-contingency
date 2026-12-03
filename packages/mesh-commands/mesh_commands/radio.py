@@ -29,7 +29,8 @@ class MeshLink:
     async def send(self, key, text, what="reply"):
         """Send a direct message to a contact by public key (or, for a sender
         we couldn't identify, the prefix they wrote from), retrying until the
-        radio reports an ack, and print whether it was delivered."""
+        radio reports an ack, and print whether it was delivered. Returns
+        True if it was, else False."""
         if len(text) > MAX_REPLY_LEN:
             # Error text can echo the sender's input; never exceed the mesh limit.
             text = text[: MAX_REPLY_LEN - 3] + "..."
@@ -41,13 +42,14 @@ class MeshLink:
             contact = self.mc.get_contact_by_key_prefix(key)
         if contact is None:
             print(f"  (no contact {prefix} to send {what} to; is it in the radio's contacts?)", flush=True)
-            return
+            return False
         async with self._lock:
             result = await self.mc.commands.send_msg_with_retry(contact, text)
         if result is None:
             print(f"  ({what} to {prefix} not acknowledged after retries)", flush=True)
-        else:
-            print(f"  ({what} to {prefix} delivered)", flush=True)
+            return False
+        print(f"  ({what} to {prefix} delivered)", flush=True)
+        return True
 
     def in_background(self, coro):
         """Run a coroutine as a background task, kept until it finishes."""

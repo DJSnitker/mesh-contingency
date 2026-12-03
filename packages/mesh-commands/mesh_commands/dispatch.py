@@ -54,14 +54,17 @@ class Dispatcher:
     are users and admins; send(key, text) is a coroutine function sending one
     direct message, to a full public key or the key prefix a message came
     with. disabled names commands nobody may run, so they aren't suggested as
-    typos of others.
+    typos of others. chatting(prefix), if given, says a sender is someone
+    being chatted with: what they send that isn't a command they may run is
+    chat, and gets no reply at all.
     """
 
-    def __init__(self, commands, roles, send, disabled=()):
+    def __init__(self, commands, roles, send, disabled=(), chatting=None):
         self.commands = commands
         self.roles = roles
         self.send = send
         self.disabled = disabled
+        self.chatting = chatting or (lambda prefix: False)
         self.limiter = RateLimiter()  # uses of each command by each sender
         self._last_unrecognized = {}  # key prefix -> time.monotonic() of the last UNRECOGNIZED_REPLY
 
@@ -84,6 +87,9 @@ class Dispatcher:
             words = text.split()
             if not words:
                 return
+            if self.chatting(prefix):
+                print("  -> chat; no reply", flush=True)
+                return
             # A sender with rights beyond the public commands is told the
             # nearest command they may run; others learn nothing about the
             # commands there are.
@@ -98,6 +104,9 @@ class Dispatcher:
             return
         command, text = parsed
         if not self.allowed(command, sender):
+            if self.chatting(prefix):
+                print("  -> chat; no reply", flush=True)
+                return
             await self._unrecognized(prefix, reply, f"{command.name} denied: sender not approved")
             return
         wait, first = self.limiter.check(sender.public_key or prefix, command.name, command.rate)

@@ -30,8 +30,9 @@ class ConversationsTest(unittest.TestCase):
                          [("ch0", 0, "Public"), ("ch3", 3, "#wx-test"), ("ch5", 5, "slot 5")])
         self.assertEqual(snap["channels"][0]["messages"], [])
         self.assertEqual(snap["channels"][1]["messages"], [
-            {"time": 10, "sender": "Dana", "text": "hi", "own": False, "hops": 0, "snr": 7.5},
-            {"time": 11, "sender": "Node", "text": "TEST: a test", "own": True, "hops": None, "snr": None}])
+            {"time": 10, "sender": "Dana", "text": "hi", "own": False, "hops": 0, "snr": 7.5, "status": None},
+            {"time": 11, "sender": "Node", "text": "TEST: a test", "own": True, "hops": None, "snr": None,
+             "status": "sent"}])
         self.assertEqual(snap["channels"][2]["messages"][0]["hops"], 2)
 
     def test_keeps_the_newest(self):
@@ -49,6 +50,22 @@ class ConversationsTest(unittest.TestCase):
                          [("dm" + "cd" * 6, "cd" * 6, "cd" * 6), ("dm" + KEY[:12], KEY[:12], "Dana")])
         self.assertEqual([(m["sender"], m["text"], m["own"]) for m in direct[1]["messages"]],
                          [("Dana", "wx 79601", False), ("Node", "79601 Clear", True)])
+
+    def test_sent_messages_carry_their_status(self):
+        entry = self.convos.direct_sent(KEY, "hello", "Dana", when=1)
+        self.assertEqual(entry["status"], "sending")
+        entry["status"] = "delivered"
+        failed = self.convos.channel_sent(0, "hi all", when=2, status="sending")
+        failed["status"] = "failed"
+        snap = self.convos.snapshot()
+        self.assertEqual(snap["direct"][0]["messages"][0]["status"], "delivered")
+        self.assertEqual(snap["channels"][0]["messages"][0]["status"], "failed")
+
+    def test_chatting(self):
+        self.assertFalse(self.convos.is_chatting(KEY[:12]))
+        self.convos.chat_with(KEY.upper())
+        self.assertTrue(self.convos.is_chatting(KEY[:12]))
+        self.assertFalse(self.convos.is_chatting("cd" * 6))
 
     def test_a_contact_named_later_keeps_the_name(self):
         self.convos.direct_heard({"pubkey_prefix": KEY[:12], "text": "hi"}, None, when=1)

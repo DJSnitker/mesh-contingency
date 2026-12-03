@@ -176,22 +176,74 @@ class MainTest(unittest.IsolatedAsyncioTestCase):
 
     # --- the console
 
+    def console_request(self, path, message=None):
+        """A request to the console through the link in console.url: GET, or
+        POST message as JSON. Returns (status, the JSON answer)."""
+        url = (self.folder / "console.url").read_text().strip()
+        opener = urllib.request.build_opener(NoRedirect)
+        try:
+            opener.open(url, timeout=5)
+        except urllib.error.HTTPError as e:
+            cookie = e.headers["Set-Cookie"].split(";")[0]
+            e.close()
+        headers = {"Cookie": cookie}
+        body = None
+        if message is not None:
+            headers["Content-Type"] = "application/json"
+            body = json.dumps(message).encode()
+        req = urllib.request.Request(url.split("?")[0] + path.lstrip("/"), data=body, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=5) as res:
+                return res.status, json.load(res)
+        except urllib.error.HTTPError as e:
+            with e:
+                return e.code, json.load(e)
+
     async def fetch_conversations(self):
         """The console's /api/conversations, through the link in console.url."""
-        url = (self.folder / "console.url").read_text().strip()
+        return (await asyncio.to_thread(self.console_request, "/api/conversations"))[1]
 
-        def fetch():
-            opener = urllib.request.build_opener(NoRedirect)
-            try:
-                opener.open(url, timeout=5)
-            except urllib.error.HTTPError as e:
-                cookie = e.headers["Set-Cookie"].split(";")[0]
-                e.close()
-            req = urllib.request.Request(url.split("?")[0] + "api/conversations", headers={"Cookie": cookie})
-            with urllib.request.urlopen(req, timeout=5) as res:
-                return json.load(res)
+    async def console_send(self, to, text):
+        return await asyncio.to_thread(self.console_request, "/api/send", {"to": to, "text": text})
 
-        return await asyncio.to_thread(fetch)
+    async def test_the_console_sends_and_chats(self):
+        port = free_port()
+        config = CONFIG.replace('help = { permission = "admin" }', 'help = { permission = "public" }')
+        await self.start(config + f"\n[console]\nenabled = true\nport = {port}\n")
+        data = await self.fetch_conversations()
+        self.assertEqual(sorted(c["name"] for c in data["contacts"]), ["Admin", "Dana", "Stranger"])
+        self.assertEqual(data["limits"]["direct"], MAX_REPLY_LEN)
+
+        self.assertEqual(await self.console_send("dm" + DANA, "Are you on the net?"), (202, {"ok": True}))
+        await self.wait_for_output(f"(message to {DANA} delivered)")
+        self.assertEqual(self.radio.sent[-1], ("Dana", "Are you on the net?"))
+        self.assertEqual(await self.console_send("ch0", "Net at 7"), (202, {"ok": True}))
+        await self.wait_for_output("(message to Public sent)")
+        self.assertEqual(self.radio.channel_sent, [(0, "Net at 7")])
+
+        # Dana answers: chat, not a command, so no reply; a command still works.
+        await self.radio.dm(DANA, "yes, on my way")
+        await self.radio.dm(DANA, "alert hi")  # a command Dana may not run is chat too
+        await self.radio.dm(DANA, "help")
+        await self.radio.dm(STRANGER, "hello?")  # not chatted with
+        await self.wait_for_output("unrecognized command; sending unrecognized reply")
+        self.assertTrue(self.replies()[1].startswith("commands:"))
+        self.assertEqual(self.replies()[2:], [UNRECOGNIZED_REPLY])
+        self.assertEqual(self.out.getvalue().count("-> chat; no reply"), 2)
+
+        data = await self.fetch_conversations()
+        dana = next(c for c in data["direct"] if c["key"] == DANA)
+        self.assertEqual([(m["text"], m["own"], m["status"]) for m in dana["messages"]], [
+            ("Are you on the net?", True, "delivered"), ("yes, on my way", False, None),
+            ("alert hi", False, None), ("help", False, None),
+            ("commands: help, wx. Send help <command> for usage", True, "delivered")])
+        self.assertEqual([(m["text"], m["status"]) for m in data["channels"][0]["messages"]], [("Net at 7", "sent")])
+        for text in ("Are you on the net?", "yes, on my way", "Net at 7"):
+            self.assertNotIn(text, self.out.getvalue())
+
+        status, answer = await self.console_send("dm" + DANA, "x" * (MAX_REPLY_LEN + 1))
+        self.assertEqual(status, 400)
+        self.assertIn("Too long", answer["error"])
 
     async def test_the_console_shows_channels_and_direct_messages(self):
         port = free_port()

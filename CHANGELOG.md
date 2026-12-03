@@ -5,6 +5,32 @@ What changed in each release of mesh-contingency. The format follows
 [Semantic Versioning](https://semver.org/) (before 1.0, a minor version could
 change how the bot is configured).
 
+## [Unreleased]
+
+### Added
+- The console can message as the node: pick a channel, or a contact, and
+  type. Each message you send shows how it went (`delivered` or `not
+  delivered` to a contact, `sent` or `not sent` on a channel), and the
+  counter shows how much fits in one message.
+- The console lists the radio's contacts, most recently heard first, with
+  their kind, when they were last heard and how many hops away they are,
+  and a search by name or key. Only companion radios can be messaged.
+- Console contacts can be sorted (recently heard, latest messages, name)
+  and shown by kind or favorites only.
+- The console has Channels and Contacts tabs, each with its unread count,
+  and the look of meshcontingency.com.
+- Console favorites: star a contact and it comes first in the list. The
+  star is kept on the radio, in the contact's favorite flag.
+- The node's replies in the console show whether they were delivered.
+
+### Changed
+- Someone you've messaged from the console is chatted with until the bot
+  restarts: what they send back that isn't a command they may run gets no
+  `unrecognized user or function` reply. Their commands still work.
+- mesh-commands: `MeshLink.send` returns whether the message was delivered,
+  and `Dispatcher` takes `chatting`, which says which senders are being
+  chatted with.
+
 ## [1.4.1] - 2026-12-02
 
 `wx` tells more: when alerts end, what it feels like, humidity, poor visibility

@@ -1,5 +1,5 @@
-"""The console: the radio's conversations in a browser on the bot's own
-computer, read only.
+"""The console: the radio's conversations and contacts in a browser on the
+bot's own computer, which can message them as the node.
 
 [console] in config.toml (off unless enabled = true):
 

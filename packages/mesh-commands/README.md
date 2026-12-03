@@ -164,6 +164,7 @@ file.
 - It answers unknown commands and commands the sender may not run, and the two look the same.
 - It goes to each sender at most once per 5 minutes, so an auto-replying node can't trap the bot in a loop.
 - Only senders who may run more than the public commands are told the nearest command name.
+- `Dispatcher(..., chatting=f)` turns it off for some senders: when `f(key_prefix)` is true, what they send that isn't a command they may run is chat, and gets no reply at all. Mesh Contingency uses it for people messaged from its console.
 
 **What's printed**
 - The sender's key prefix and name.

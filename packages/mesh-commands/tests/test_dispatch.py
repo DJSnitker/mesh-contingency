@@ -126,6 +126,16 @@ class DispatcherTest(unittest.IsolatedAsyncioTestCase):
         await self.dm(OTHER_KEY, "hello")
         self.assertEqual(self.sent[-1], (OTHER_KEY, UNRECOGNIZED_REPLY))
 
+    async def test_chat_gets_no_reply(self):
+        self.dispatcher.chatting = lambda prefix: prefix == OTHER_KEY[:12]
+        await self.dm(OTHER_KEY, "thanks, see you there")
+        await self.dm(OTHER_KEY, "alert hi")  # a command they may not run is chat too
+        await self.dm(OTHER_KEY, "echo still works")
+        self.assertEqual(self.sent, [(OTHER_KEY, "still works")])
+        self.assertEqual(self.out.getvalue().count("-> chat; no reply"), 2)
+        await self.dm(USER_KEY, "hello")  # someone else
+        self.assertEqual(self.sent[-1], (USER_KEY, UNRECOGNIZED_REPLY))
+
     async def test_blank_gets_nothing(self):
         await self.dm(OTHER_KEY, "  ")
         self.assertEqual(self.sent, [])
