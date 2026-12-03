@@ -270,6 +270,26 @@ every few seconds and marks conversations with new messages.
   state, and runs `wx` for it, as a message to the node would. The reply
   shows below the bar; nothing goes over the mesh. The log doesn't say
   which place.
+- **Zero-hop advert** next to `Advert`: heard only by radios in direct range.
+- **Radio…** opens the radio panel, to run the radio from the console
+  instead of the MeshCore app:
+  - its name, TX power, position (and whether adverts carry it), manual-add
+    mode, its clock, a reboot, and its statistics;
+  - its frequency settings, from MeshCore's presets or the four values. It
+    asks first: a node on other settings than the mesh hears no one. The
+    radio reboots to use them, and the bot restarts with it;
+  - its channels: add a hashtag channel, or a private one (with a key you
+    paste, or a new one it shows you); remove one, except Public and the
+    alert channel;
+  - contacts the radio heard but didn't add (in manual-add mode), to add;
+    adding one from a contact card (`meshcore://...`); this node's own card.
+- **Actions** in a contact's header: find a path to it, trace it, reset it;
+  share it with radios in range, show its card, or remove it from the radio.
+  For a repeater, room server or sensor: log in (the password goes to the
+  radio, never the log), then its status, telemetry, neighbours and, as
+  admin, its access list; log out. A companion's telemetry, if it shares it.
+- Not in the console, on purpose: a factory reset, and exporting or
+  importing the radio's private key.
 - **The log** says where each message went and how many characters it had,
   never what it said, and which contacts were made favorites.
 - The radio only hands over channel messages for the channels in its slots.

@@ -112,7 +112,7 @@ class ConsoleChat:
         entry["status"] = "failed" if failed else "sent"
         print(f"  (message to {name} {'not sent: the radio refused it' if failed else 'sent'})", flush=True)
 
-    def _find(self, to):
+    def find(self, to):
         """(the one contact "dm<key prefix>" names, None), or (None, why not)."""
         prefix = to[2:].lower() if to.startswith("dm") else ""
         if len(prefix) != KEY_PREFIX or not set(prefix) <= HEX:
@@ -125,7 +125,7 @@ class ConsoleChat:
         return matches[0], None
 
     def _to_contact(self, to, text):
-        contact, why = self._find(to)
+        contact, why = self.find(to)
         if why:
             return why
         prefix = to[2:].lower()
@@ -153,7 +153,7 @@ class ConsoleChat:
     def favorite(self, to, on):
         """Mark "dm<key prefix>" a favorite on the radio, or not. Returns None
         once it's on its way, or why it can't be."""
-        contact, why = self._find(to)
+        contact, why = self.find(to)
         if why:
             return why
         before = contact.get("flags", 0)

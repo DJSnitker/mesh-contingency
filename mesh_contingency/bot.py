@@ -38,6 +38,7 @@ from .console import (
 )
 from .contacts import add_admins
 from .conversations import Conversations
+from .radio_control import RadioControl
 from .state import State, duration
 from .web import load_console
 from .web.server import ConsoleServer
@@ -229,8 +230,12 @@ async def _main():
         listen_for_console(mc, conversations, link)
         chat = ConsoleChat(mc, link, conversations)
         actions = ConsoleActions(commands, link)
-        console = ConsoleServer(console_settings.port, lambda: {**chat.snapshot(), "actions": actions.snapshot()},
-                                state.data_dir, send=chat.send, favorite=chat.favorite, command=actions.run)
+        radio = RadioControl(mc, chat, actions, conversations, channel, admins)
+        await radio.start()
+        console = ConsoleServer(console_settings.port, lambda: {**chat.snapshot(), "actions": actions.snapshot(),
+                                                                "radio": radio.snapshot()},
+                                state.data_dir, send=chat.send, favorite=chat.favorite, command=actions.run,
+                                radio=radio.do)
         try:
             await console.start()
         except OSError as e:

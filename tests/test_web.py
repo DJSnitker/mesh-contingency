@@ -98,9 +98,15 @@ class SendTest(unittest.TestCase):
             self.commands.append((name, text))
             return self.why
 
+        def radio(action, params):
+            self.radio_calls.append((action, params))
+            return self.why
+
         self.favorites = []
         self.commands = []
-        self.server = ConsoleServer(8737, lambda: {}, key=KEY, send=send, favorite=favorite, command=command)
+        self.radio_calls = []
+        self.server = ConsoleServer(8737, lambda: {}, key=KEY, send=send, favorite=favorite, command=command,
+                                    radio=radio)
 
     def post(self, body=b'{"to": "ch0", "text": "hi"}', path="/api/send", cookie=KEY,
              kind="application/json", origin="http://127.0.0.1:8737", site="same-origin"):
@@ -180,6 +186,22 @@ class SendTest(unittest.TestCase):
         self.assertEqual((status, json.loads(answer)), (400, {"error": "That command isn't turned on for this node."}))
         self.assertEqual(self.commands[-1], ("advert", ""))
         self.assertEqual(self.sent, [])
+
+    def test_radio(self):
+        body = b'{"action": "reset_path", "params": {"to": "dmd0d0d0d0d0d0"}}'
+        self.assertEqual(self.post(body, path="/api/radio")[0], 202)
+        self.assertEqual(self.post(b'{"action": "stats"}', path="/api/radio")[0], 202)
+        self.assertEqual(self.radio_calls, [("reset_path", {"to": "dmd0d0d0d0d0d0"}), ("stats", {})])
+        for body in (b'{"action": 1}', b'{"params": {}}', b'{"action": "stats", "params": []}'):
+            with self.subTest(body=body):
+                self.assertEqual(self.post(body, path="/api/radio")[0], 400)
+        self.assertEqual(self.post(b'{"action": "reboot"}', path="/api/radio", origin="https://evil.example")[0], 403)
+        self.assertEqual(self.post(b'{"action": "reboot"}', path="/api/radio", site="cross-site")[0], 403)
+        self.assertEqual(self.post(b'{"action": "reboot"}', path="/api/radio", kind="text/plain")[0], 415)
+        self.why = "The console can't do that."
+        status, answer = self.post(b'{"action": "factory_reset"}', path="/api/radio")
+        self.assertEqual((status, json.loads(answer)), (400, {"error": "The console can't do that."}))
+        self.assertEqual(len(self.radio_calls), 3)
 
     def test_read_only_without_send(self):
         server = ConsoleServer(8737, lambda: {}, key=KEY)

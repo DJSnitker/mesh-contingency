@@ -59,12 +59,21 @@ class ConsoleActionsTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.actions.snapshot()["runs"][0]["status"], "running")
         await self.settle()
         run = self.actions.snapshot()["runs"][0]
-        self.assertEqual((run["command"], run["status"], run["messages"]),
-                         ("advert", "done", ["advert: sent a flood advert"]))
+        self.assertEqual((run["title"], run["status"], run["messages"]),
+                         ("Advert", "done", ["advert: sent a flood advert"]))
         self.assertEqual(self.radio.adverts, [True])
         self.assertIn("Sent flood advert (advert from the console)", self.out.getvalue())
         self.assertIn("[console] advert", self.out.getvalue())
         self.assertNotIn("advert: sent", self.out.getvalue())  # the log never has the reply
+
+    async def test_a_zero_hop_advert(self):
+        self.assertIsNone(self.actions.run("advert", "ZERO"))
+        await self.settle()
+        run = self.actions.snapshot()["runs"][0]
+        self.assertEqual((run["title"], run["messages"]), ("Advert (zero-hop)", ["advert: sent a zero-hop advert"]))
+        self.assertIsNone(self.actions.run("advert", "everywhere"))  # anything else: the usual flood
+        await self.settle()
+        self.assertEqual(self.radio.adverts, [False, True])
 
     async def test_a_refusal_shows_why(self):
         self.radio.advert_result = event(EventType.ERROR, {"reason": "busy"})
@@ -76,12 +85,12 @@ class ConsoleActionsTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_one_at_a_time_newest_first(self):
         self.assertIsNone(self.actions.run("status"))
-        self.assertEqual(self.actions.run("status"), "status is already running.")
+        self.assertEqual(self.actions.run("status"), "Status is already running.")
         self.assertIsNone(self.actions.run("advert"))  # another command may run meanwhile
         self.status.go.set()
         await self.settle()
         runs = self.actions.snapshot()["runs"]
-        self.assertEqual([(r["command"], r["status"]) for r in runs], [("advert", "done"), ("status", "done")])
+        self.assertEqual([(r["title"], r["status"]) for r in runs], [("Advert", "done"), ("Status", "done")])
         self.assertEqual(runs[1]["messages"], ["status: fine"])
         self.assertIsNone(self.actions.run("status"))  # done, so it may run again
         await self.settle()
@@ -120,8 +129,8 @@ class WxTest(unittest.IsolatedAsyncioTestCase):
                 await asyncio.gather(*link._background)
         self.assertEqual(heard, ["Taylor, TX"])
         run = console.snapshot()["runs"][0]
-        self.assertEqual((run["text"], run["status"], run["messages"]),
-                         ("Taylor, TX", "done", ["Taylor, TX Clear, 0% precip 6h"]))
+        self.assertEqual((run["title"], run["status"], run["messages"]),
+                         ("Weather for Taylor, TX", "done", ["Taylor, TX Clear, 0% precip 6h"]))
         self.assertNotIn("Taylor", out.getvalue())  # the log never has the place
 
     async def test_other_commands_ignore_text(self):
@@ -141,6 +150,26 @@ class WxTest(unittest.IsolatedAsyncioTestCase):
             while link._background:
                 await asyncio.gather(*link._background)
         self.assertEqual(heard, [""])
+
+
+class StartTest(unittest.IsolatedAsyncioTestCase):
+    async def test_any_work_shows_as_a_run(self):
+        link = MeshLink(FakeMeshCore())
+        console = ConsoleActions({}, link)
+
+        async def fine():
+            return True, ["it went"]
+
+        async def breaks():
+            raise RuntimeError("radio gone")
+
+        self.assertIsNone(console.start("a", "First", fine))
+        self.assertIsNone(console.start("b", "Second", breaks))
+        while link._background:
+            await asyncio.gather(*link._background)
+        runs = console.snapshot()["runs"]
+        self.assertEqual([(r["title"], r["status"], r["messages"]) for r in runs],
+                         [("Second", "failed", ["Second: failed (radio gone)"]), ("First", "done", ["it went"])])
 
 
 class RefusingCommandTest(unittest.IsolatedAsyncioTestCase):

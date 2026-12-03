@@ -15,6 +15,15 @@ change how the bot is configured).
   has no button.
 - `Weather…` in the console's bar: type a zipcode or a county and state,
   and the `wx` reply shows on the page.
+- A zero-hop advert button in the console's bar.
+- The console's radio panel (`Radio…`): the radio's name, TX power,
+  position, frequency settings (MeshCore's presets, or the four values),
+  manual-add mode, clock, reboot and statistics; adding and removing
+  channels; adding contacts it heard, or from a contact card; this node's
+  card.
+- Contact actions in the console: find, trace and reset a path; share a
+  contact, show its card, remove it; log in to a repeater, room server or
+  sensor for its status, telemetry, neighbours and access list.
 
 ## [1.5.0] - 2026-12-03
 
