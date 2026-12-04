@@ -242,9 +242,9 @@ every few seconds and marks conversations with new messages.
   `<node name>: <text>`, so a little shorter than to a contact (the counter
   shows how much is left). Each of yours shows how it went: `delivered` or
   `not delivered` to a contact (it's retried until the radio hears an ack),
-  `sent` or `not sent` on a channel (the mesh doesn't ack those). Only
-  companion radios can be messaged; repeaters, room servers and sensors are
-  listed but greyed out.
+  `sent` or `not sent` on a channel (the mesh doesn't ack those). Companion
+  radios and room servers (once you've logged in to one) can be messaged;
+  repeaters and sensors are listed but greyed out.
 - **Chat.** Once you've messaged someone from the console, what they send
   back that isn't a command they may run is chat: it shows in the console,
   and the node doesn't answer it with `unrecognized user or function`.
