@@ -100,6 +100,7 @@ jobs:
           for gone in ("web/api.py", "web/remote.py", "bible/", "commands/area.py"):
               assert not any(n.startswith(f"mesh_contingency/{gone}") for n in names), f"{gone} was removed"
           assert "mesh_contingency/commands/wx.py" in names, "wx.py is missing"
+          assert "mesh_contingency/commands/forecast.py" in names, "forecast.py is missing"
           for page in ("index.html", "app.js", "app.css"):
               assert f"mesh_contingency/web/static/{page}" in names, f"the console's {page} is missing"
           for secret in ("config.toml", "users.toml"):
@@ -142,7 +143,7 @@ jobs:
           print(f"{len(declared)} commands discovered")
 
           admin = Sender("Admin", "ad" * 32)
-          config = {"commands": {name: {"permission": "admin"} for name in ("help", "alert", "testalert", "advert", "status", "wx")}}
+          config = {"commands": {name: {"permission": "admin"} for name in ("help", "alert", "testalert", "advert", "status", "wx", "forecast")}}
           commands = load_commands(config).build(None, KeyRoles(admins={admin.public_key}))
           reply = asyncio.run(commands["help"].execute("", admin)).reply
           print(reply)
