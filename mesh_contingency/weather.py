@@ -1,6 +1,6 @@
 """Weather from the National Weather Service (api.weather.gov): active alerts
-for US counties, and current conditions for a zipcode or county (the wx
-command)."""
+for US counties, current conditions for a zipcode or county (the wx
+command), and its forecast for the next days (the forecast command)."""
 
 import json
 import urllib.error
@@ -91,18 +91,31 @@ def precip_chance(hourly_url):
     return max(chances) if chances else None
 
 
+def forecast_periods(forecast_url):
+    """Every period of the forecast (today, tonight, ... about 7 days), each
+    {"name", "day", "start", "temp", "unit", "short", "wind", "pop",
+    "detailed"}: "day" False for a night, "start" its ISO start time, "pop"
+    the chance of precipitation (%) or None. Raises like _get_json, or
+    KeyError/TypeError on a forecast it can't read."""
+    periods = _get_json(forecast_url)["properties"]["periods"]
+    return [{"name": p["name"], "day": p.get("isDaytime", True), "start": p.get("startTime"),
+             "temp": p.get("temperature"), "unit": p.get("temperatureUnit") or "F",
+             "short": p.get("shortForecast") or "",
+             "wind": f"{p.get('windSpeed') or ''} {p.get('windDirection') or ''}".strip(),
+             "pop": value(p, "probabilityOfPrecipitation"), "detailed": p.get("detailedForecast") or ""}
+            for p in periods]
+
+
 def forecast(forecast_url):
     """The next FORECAST_PERIODS forecast periods, each {"name", "temp",
     "unit", "short", "wind"}, or [] when the forecast can't be had."""
     if not forecast_url:
         return []
     try:
-        periods = _get_json(forecast_url)["properties"]["periods"][:FORECAST_PERIODS]
-        return [{"name": p["name"], "temp": p.get("temperature"), "unit": p.get("temperatureUnit") or "F",
-                 "short": p.get("shortForecast") or "", "wind": f"{p.get('windSpeed') or ''} "
-                 f"{p.get('windDirection') or ''}".strip()} for p in periods]
+        periods = forecast_periods(forecast_url)[:FORECAST_PERIODS]
     except (OSError, KeyError, TypeError, ValueError):  # flaky like the hourly forecast; it's optional
         return []
+    return [{key: p[key] for key in ("name", "temp", "unit", "short", "wind")} for p in periods]
 
 
 def active_alerts(lat, lon):
@@ -177,9 +190,9 @@ def fetch_weather(zipcode):
     return {"where": zipcode, "place": place, **_weather_at(lat, lon), "alerts": active_alerts(lat, lon)}
 
 
-def fetch_county_weather(code):
-    """Like fetch_weather, for a county (its NWS code, e.g. "TXC441"): the
-    conditions nearest its middle and the alerts for the county."""
+def _county_middle(code):
+    """(lat, lon, "Taylor, TX") for a county's NWS code: the middle of the
+    county. ValueError if there's no such county."""
     try:
         zone = _get_json(f"{NWS_API}/zones/county/{code}")
     except urllib.error.HTTPError as e:
@@ -188,8 +201,39 @@ def fetch_county_weather(code):
             raise ValueError(f"unknown county code {code}") from e
         raise
     lat, lon = _middle(zone["geometry"])
-    where = f"{zone['properties']['name']}, {zone['properties']['state']}"
+    return lat, lon, f"{zone['properties']['name']}, {zone['properties']['state']}"
+
+
+def fetch_county_weather(code):
+    """Like fetch_weather, for a county (its NWS code, e.g. "TXC441"): the
+    conditions nearest its middle and the alerts for the county."""
+    lat, lon, where = _county_middle(code)
     return {"where": where, "place": code, **_weather_at(lat, lon), "alerts": county_alerts([code])}
+
+
+def _forecast_at(lat, lon):
+    """Every forecast period for a point (see forecast_periods). ValueError
+    if the NWS has no forecast there."""
+    url = _get_json(f"{NWS_API}/points/{lat:.4f},{lon:.4f}")["properties"].get("forecast")
+    if not url:
+        raise ValueError("the NWS has no forecast there")
+    try:
+        return forecast_periods(url)
+    except (KeyError, TypeError) as e:
+        raise ValueError("the NWS forecast couldn't be read") from e
+
+
+def fetch_forecast(zipcode):
+    """{"where", "place", "periods"}: the forecast for a zipcode."""
+    zipcode = check_zip(zipcode)
+    lat, lon, place = geocode_zip(zipcode)
+    return {"where": zipcode, "place": place, "periods": _forecast_at(lat, lon)}
+
+
+def fetch_county_forecast(code):
+    """Like fetch_forecast, for a county (its NWS code): the forecast for its middle."""
+    lat, lon, where = _county_middle(code)
+    return {"where": where, "place": code, "periods": _forecast_at(lat, lon)}
 
 
 def _middle(geometry):

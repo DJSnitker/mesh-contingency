@@ -7,6 +7,14 @@ change how the bot is configured).
 
 ## [Unreleased]
 
+### Added
+- `forecast <zipcode | county, ST>`: the next 5 days from the NWS forecast,
+  each day's high and the low that night, the sky, and the chance of rain
+  when it's 20% or more, most days in one message. Public in
+  `config.example.toml`; on an existing node, add
+  `forecast = { permission = "public" }` to `[commands]`, since a command
+  without a line there is disabled.
+
 ## [1.6.0] - 2026-12-04
 
 ### Added
