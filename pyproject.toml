@@ -37,6 +37,7 @@ testalert = "mesh_contingency.commands.testalert:TestAlertCommand"
 advert = "mesh_contingency.commands.advert:AdvertCommand"
 status = "mesh_contingency.commands.status:StatusCommand"
 wx = "mesh_contingency.commands.wx:WxCommand"
+forecast = "mesh_contingency.commands.forecast:ForecastCommand"
 
 [tool.setuptools.package-data]
 "mesh_contingency.web" = ["static/*"]

@@ -182,6 +182,69 @@ class ForecastTest(unittest.TestCase):
                 self.assertEqual(weather.forecast(self.URL), [])
 
 
+class ForecastPeriodsTest(unittest.TestCase):
+    URL = ForecastTest.URL
+
+    def test_every_period_in_full(self):
+        night = dict(FORECAST_PERIOD, isDaytime=False, startTime="2026-12-04T18:00:00-06:00",
+                     probabilityOfPrecipitation={"value": 40})
+        api = FakeApi({self.URL: {"properties": {"periods": [night] * 14}}})
+        with mock.patch("mesh_contingency.weather._get_json", api):
+            periods = weather.forecast_periods(self.URL)
+        self.assertEqual(len(periods), 14)
+        self.assertEqual(periods[0], {**FORECAST, "day": False, "start": "2026-12-04T18:00:00-06:00",
+                                      "pop": 40, "detailed": "..."})
+
+    def test_errors_raise(self):
+        with mock.patch("mesh_contingency.weather._get_json", FakeApi({self.URL: http_error(500)})):
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                weather.forecast_periods(self.URL)
+        caught.exception.close()
+
+
+class FetchForecastTest(unittest.TestCase):
+    DAILY = "https://api.weather.gov/gridpoints/MFL/1,1/forecast"
+    POINT = f"{weather.NWS_API}/points/25.7743,-80.1937"
+
+    def test_zipcode(self):
+        api = FakeApi({weather.ZIP_API: ZIP_RESPONSE, self.POINT: {"properties": {"forecast": self.DAILY}},
+                       self.DAILY: {"properties": {"periods": [FORECAST_PERIOD]}}})
+        with mock.patch("mesh_contingency.weather._get_json", api):
+            fc = weather.fetch_forecast("33101")
+        self.assertEqual((fc["where"], fc["place"]), ("33101", "Miami, FL"))
+        self.assertEqual([p["name"] for p in fc["periods"]], ["Tonight"])
+
+    def test_county(self):
+        square = [[-100.0, 32.0], [-99.0, 32.0], [-99.0, 33.0], [-100.0, 33.0]]
+        api = FakeApi({
+            f"{weather.NWS_API}/zones/county/TXC441": {"properties": {"name": "Taylor", "state": "TX"},
+                                                       "geometry": {"type": "Polygon", "coordinates": [square]}},
+            f"{weather.NWS_API}/points/32.5000,-99.5000": {"properties": {"forecast": self.DAILY}},
+            self.DAILY: {"properties": {"periods": [FORECAST_PERIOD]}}})
+        with mock.patch("mesh_contingency.weather._get_json", api):
+            fc = weather.fetch_county_forecast("TXC441")
+        self.assertEqual((fc["where"], fc["place"]), ("Taylor, TX", "TXC441"))
+
+    def test_no_forecast_there(self):
+        api = FakeApi({weather.ZIP_API: ZIP_RESPONSE, self.POINT: {"properties": {}}})
+        with mock.patch("mesh_contingency.weather._get_json", api):
+            with self.assertRaisesRegex(ValueError, "no forecast there"):
+                weather.fetch_forecast("33101")
+
+    def test_unreadable_forecast(self):
+        api = FakeApi({weather.ZIP_API: ZIP_RESPONSE, self.POINT: {"properties": {"forecast": self.DAILY}},
+                       self.DAILY: {"properties": {"periods": [{}]}}})
+        with mock.patch("mesh_contingency.weather._get_json", api):
+            with self.assertRaisesRegex(ValueError, "couldn't be read"):
+                weather.fetch_forecast("33101")
+
+    def test_rejects_invalid_zipcode_without_network(self):
+        with mock.patch("mesh_contingency.weather._get_json") as get_json:
+            with self.assertRaisesRegex(ValueError, "invalid zipcode"):
+                weather.fetch_forecast("123")
+        get_json.assert_not_called()
+
+
 class ActiveAlertsTest(unittest.TestCase):
     def test_returns_alert_properties_for_point(self):
         url = f"{weather.NWS_API}/alerts/active?point=25.7743,-80.1937"

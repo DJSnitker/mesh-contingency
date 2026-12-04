@@ -32,7 +32,7 @@ companion radio on a Linux computer's USB port:
 - Its admins can post there themselves, and test it, by direct message from
   their own radios.
 - Anyone can direct-message it `wx` and a zipcode or county for the
-  weather there now.
+  weather there now, or `forecast` for the next 5 days.
 - On its own computer, `mesh-contingency-console` shows the radio's
   conversations and contacts in a browser, and messages them as the node,
   and a map of the counties with where radios last checked in from.
@@ -165,13 +165,14 @@ adds the admins' radios when they advert, and nobody else.
 ## Commands
 
 The node answers direct messages: the admin commands from its admins, and
-`wx` from anyone. Anything else gets `unrecognized user or function`
+`wx` and `forecast` from anyone. Anything else gets `unrecognized user or function`
 (except from someone you're chatting with from the [console](#console)).
 
 | Command | Who can run it (example config) | What it does |
 |---|---|---|
 | `advert [zero]` | admins | Send a flood advert now, so radios can find the node (`zero`: only to radios in direct range) |
 | `alert <message>` | admins | Post a message to the alert channel (Public unless set) |
+| `forecast <zipcode or county, ST>` | anyone | The next 5 days: highs, lows, the sky and the chance of rain |
 | `help [command]` | admins | List the commands you can use, or show how to use one |
 | `status` | admins | How the node is doing: radio, battery, contacts, alerts, last test and advert |
 | `testalert` | admins | Post the test message to the alert channel now |
@@ -202,6 +203,17 @@ don't fit, their end times go, so every alert's name is there. It looks a zipcod
 api.zippopotam.us, and everything else at api.weather.gov, so it needs the
 internet. Only radios in the node's contacts get a reply (see Admins above).
 
+`forecast` takes the same places as `wx` and replies with the next 5 days
+from the NWS forecast: each day's high, the low that night, the sky, and the
+chance of rain that day or night when it's 20% or more:
+
+```
+79601 Fri 72/48 Sunny | Sat 75/50 Mostly Sunny | Sun 68/45 Showers & T-storms 60% | Mon 70/47 Partly Cloudy | Tue 73/52 Sunny
+```
+
+In the evening it starts with tonight's low (`Tonight --/48 Clear`). Most
+days it's one message; a wordy forecast goes on in a second or third.
+
 ```toml
 [commands]
 help = { permission = "admin" }
@@ -210,6 +222,7 @@ testalert = { permission = "admin" }
 advert = { permission = "admin" }
 status = { permission = "admin" }
 wx = { permission = "public" }
+forecast = { permission = "public" }
 ```
 
 ## Console
