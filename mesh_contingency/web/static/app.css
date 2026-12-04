@@ -68,15 +68,19 @@ body { background: var(--ink); color: var(--text); font: 15px/1.45 var(--body); 
   cursor: pointer; padding: 2px 4px; }
 .result-close:hover { color: var(--text); }
 
-.layout { flex: 1; display: grid; grid-template-columns: 300px 1fr; min-height: 0; }
+.layout { flex: 1; display: grid; grid-template-columns: 340px 1fr; min-height: 0; }
 
 /* Conversation list */
 .list { background: var(--ink-2); border-right: 1px solid var(--line); display: flex; flex-direction: column;
   min-height: 0; }
 .tabs { display: flex; border-bottom: 1px solid var(--line); flex: none; }
-.tab { flex: 1; display: inline-flex; justify-content: center; align-items: center; gap: 8px; padding: 14px 8px 12px;
-  border: 0; background: none; color: var(--muted); cursor: pointer; font-family: var(--display); font-size: 1.05rem;
-  font-weight: 700; letter-spacing: .08em; text-transform: uppercase; font-stretch: condensed; }
+.tab { flex: 1 1 0; min-width: 0; display: flex; justify-content: center; align-items: center; padding: 14px 20px 12px 4px;
+  border: 0; background: none; color: var(--muted); cursor: pointer; font-family: var(--body); font-size: 15px;
+  font-weight: 600; white-space: nowrap; }
+/* The unread count sits up beside the label, so the three tabs keep their room. */
+.tab-label { position: relative; }
+.tab .badge { position: absolute; left: calc(100% + 3px); top: -8px; font-size: 10px; line-height: 1;
+  min-width: 17px; padding: 3px 5px; letter-spacing: 0; text-align: center; }
 .tab:hover { color: var(--text); }
 .tab[aria-selected="true"] { color: var(--text); box-shadow: inset 0 -2px var(--orange); }
 .pane { overflow-y: auto; flex: 1; padding-bottom: 8px; }
@@ -183,6 +187,55 @@ body { background: var(--ink); color: var(--text); font: 15px/1.45 var(--body); 
 .rows .row-sub { flex: 1; color: var(--muted); font-size: 12px; }
 .rows .none { color: var(--muted); font-size: 13px; }
 .action.always { margin-left: auto; }
+/* The map and the check-ins */
+.pane-note { margin: 10px 16px; color: var(--muted); font-size: 12px; }
+.pane-note code { font-family: var(--mono); color: var(--text); }
+.pane-note strong { color: var(--text); white-space: nowrap; }
+.phone-only { display: none; }
+.checkins { list-style: none; margin: 0; padding: 0; }
+.checkin { display: flex; align-items: center; gap: 4px; padding-right: 12px; border-left: 2px solid transparent; }
+.checkin.picked { background: var(--pick); border-left-color: var(--orange); }
+.checkin:hover { background: var(--hover); }
+.list .checkin button.item { padding-left: 14px; border-left: 0; background: none; }
+.list .near { display: block; color: var(--sky); font-size: 12.5px; font-weight: 500; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; }
+.list .last.mono { font-family: var(--mono); font-size: 11.5px; }
+.checkins .none { color: var(--muted); font-size: 13px; padding: 4px 16px; }
+.map-panel .chat-head { flex-wrap: nowrap; }
+.map-zoom { display: flex; gap: 4px; flex: none; }
+.map-zoom button { min-width: 34px; border: 1px solid var(--line); background: rgb(255 255 255 / 3%);
+  color: var(--text); font: inherit; font-size: 14px; font-weight: 600; border-radius: 8px; padding: 5px 10px;
+  cursor: pointer; }
+.map-zoom button:hover { border-color: rgb(255 95 31 / 50%); }
+.map-box { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #0a0e13; }
+.map { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none;
+  user-select: none; -webkit-user-select: none; }
+.map.dragging { cursor: grabbing; }
+.map text { paint-order: stroke; stroke: #0a0e13; stroke-width: .28em; stroke-linejoin: round; }
+.map .county { fill: rgb(56 189 248 / 4%); stroke: rgb(56 189 248 / 45%); stroke-width: 1.2;
+  vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.map .county-name { fill: rgb(56 189 248 / 55%); text-anchor: middle; dominant-baseline: middle;
+  font-family: var(--display); font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+.map .names-off .county-name { display: none; }
+.map .road { fill: none; stroke: rgb(242 245 248 / 22%); stroke-width: 1; vector-effect: non-scaling-stroke;
+  stroke-linejoin: round; stroke-linecap: round; }
+.map .street { fill: none; stroke: rgb(242 245 248 / 13%); stroke-width: .8; vector-effect: non-scaling-stroke;
+  stroke-linejoin: round; stroke-linecap: round; }
+#map-streets.off, .map .street.off { display: none; }
+.map .road.primary { stroke: rgb(242 245 248 / 42%); stroke-width: 2; }
+.map .town circle { fill: var(--text); }
+.map .town text { fill: var(--muted); font-family: var(--body); }
+.map .town.off { display: none; }
+.map .mark { cursor: pointer; }
+.map .mark .dot { fill: var(--orange); stroke: var(--ink); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.map .mark .ring { fill: rgb(255 95 31 / 18%); stroke: none; }
+.map .mark text { fill: var(--text); font-family: var(--body); font-weight: 600; }
+.map .mark.picked .ring { fill: rgb(56 189 248 / 30%); stroke: var(--sky); stroke-width: 1.5;
+  vector-effect: non-scaling-stroke; }
+.map-note { position: absolute; left: 16px; right: 16px; bottom: 16px; margin: 0; padding: 10px 14px;
+  background: var(--ink-2); border: 1px solid var(--line); border-radius: 10px; color: var(--muted);
+  font-size: 13px; }
+
 .messages { list-style: none; margin: 0; padding: 18px; overflow-y: auto; flex: 1; display: flex;
   flex-direction: column; gap: 10px; }
 .msg { max-width: min(640px, 82%); background: var(--ink-3); border: 1px solid var(--line); border-radius: 14px;
@@ -220,6 +273,7 @@ body { background: var(--ink); color: var(--text); font: 15px/1.45 var(--body); 
   .layout .panel { display: none; }
   .layout.open .panel:not([hidden]) { display: flex; }
   .layout.open .list { display: none; }
+  .phone-only { display: block; margin: 4px 16px 8px; }
   .back { display: block; }
   .msg { max-width: 90%; }
   .status .updated { display: none; }

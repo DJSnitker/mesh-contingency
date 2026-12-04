@@ -6,7 +6,8 @@ one:
 - Web pages in your own browser, which can send requests to 127.0.0.1 and,
   with DNS rebinding, read the answers. So only requests whose Host is
   127.0.0.1:<port> or localhost:<port> are answered. Sending a message,
-  marking a favorite, running a command and running the radio are the POSTs,
+  marking a favorite, running a command, running the radio and clearing a
+  check-in are the POSTs,
   and they must come from the console's own page: a JSON body
   (which another site's page can't send here without asking first, and
   isn't answered), and an Origin, if the browser gives one, of the console.
@@ -40,6 +41,8 @@ SEND = "/api/send"
 FAVORITE = "/api/favorite"
 COMMAND = "/api/command"
 RADIO = "/api/radio"
+CLEAR_CHECKIN = "/api/checkins/clear"
+BASEMAP = "/api/basemap"
 NOT_IN = ("Open the console with mesh-contingency-console, or the link in console.url next to config.toml. "
           "A restart of the bot makes a new link.\n")
 HEADERS = {
@@ -62,16 +65,21 @@ class ConsoleServer:
     returns None or why not, the same way. command(name, text), if given,
     starts one of the console's commands (text is what was typed for wx, or
     ""), and answers the same way too. radio(action, params), if given, runs
-    the radio (radio_control.RadioControl.do), the same way again."""
+    the radio (radio_control.RadioControl.do), the same way again.
+    clear_checkin(id), if given, forgets one radio's check-in, likewise.
+    basemap(), if given, returns the map as JSON bytes, or None until there
+    is one."""
 
     def __init__(self, port, conversations, data_dir=None, key=None, send=None, favorite=None, command=None,
-                 radio=None):
+                 radio=None, clear_checkin=None, basemap=None):
         self.port = port
         self.conversations = conversations
         self.send = send
         self.favorite = favorite
         self.command = command
         self.radio = radio
+        self.clear_checkin = clear_checkin
+        self.basemap = basemap
         self.data_dir = Path(data_dir) if data_dir is not None else None
         self.key = key or secrets.token_urlsafe(32)
         self._server = None
@@ -153,6 +161,11 @@ class ConsoleServer:
         if url.path == API:
             body = json.dumps(self.conversations(), ensure_ascii=False).encode()
             return HTTPStatus.OK, {"Content-Type": "application/json; charset=utf-8"}, body
+        if url.path == BASEMAP:
+            body = self.basemap() if self.basemap else None
+            if body is None:
+                return self._text(HTTPStatus.NOT_FOUND, "No map yet.\n")
+            return HTTPStatus.OK, {"Content-Type": "application/json; charset=utf-8"}, body
         if url.path in FILES:
             name, kind = FILES[url.path]
             return HTTPStatus.OK, {"Content-Type": kind}, (STATIC / name).read_bytes()
@@ -162,13 +175,15 @@ class ConsoleServer:
         """Send a message: {"to": "ch<slot>" or "dm<key prefix>", "text": ...};
         mark a favorite: {"to": "dm<key prefix>", "favorite": true or false};
         run a command: {"command": "status"}, {"command": "wx", "text": "79601"};
-        or run the radio: {"action": "reset_path", "params": {"to": "dm<key prefix>"}}."""
+        run the radio: {"action": "reset_path", "params": {"to": "dm<key prefix>"}};
+        or clear a check-in: {"id": "k<key prefix>"}."""
         # Each field is (name, kind), or (name, kind, default) if it may be left out.
         actions = {SEND: (self.send, (("to", str), ("text", str)), "A message needs a to and a text."),
                    FAVORITE: (self.favorite, (("to", str), ("favorite", bool)),
                               "Say which contact, and favorite true or false."),
                    COMMAND: (self.command, (("command", str), ("text", str, "")), "Say which command."),
-                   RADIO: (self.radio, (("action", str), ("params", dict, {})), "Say what to do.")}
+                   RADIO: (self.radio, (("action", str), ("params", dict, {})), "Say what to do."),
+                   CLEAR_CHECKIN: (self.clear_checkin, (("id", str),), "Say which check-in.")}
         action, fields, needs = actions.get(path, (None,) * 3)
         if action is None:
             return self._text(HTTPStatus.METHOD_NOT_ALLOWED, "Not here.\n")
