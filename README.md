@@ -34,7 +34,8 @@ companion radio on a Linux computer's USB port:
 - Anyone can direct-message it `wx` and a zipcode or county for the
   weather there now.
 - On its own computer, `mesh-contingency-console` shows the radio's
-  conversations and contacts in a browser, and messages them as the node.
+  conversations and contacts in a browser, and messages them as the node,
+  and a map of the counties with where radios last checked in from.
 
 Earlier versions did much more: users, a mailbox, email, check-ins, a full
 web console, and phone and desktop apps. All of it is kept on the git tag
@@ -248,9 +249,9 @@ every few seconds and marks conversations with new messages.
   back that isn't a command they may run is chat: it shows in the console,
   and the node doesn't answer it with `unrecognized user or function`.
   Commands they may run, like `wx`, still answer. Until the bot restarts.
-- **Two tabs**, like the MeshCore app: Channels, and Contacts (your
-  direct messages, then every contact on the radio). A tab shows how many
-  unread messages it has.
+- **Three tabs**: Channels and Contacts (your direct messages, then every
+  contact on the radio), like the MeshCore app, and Map. A tab shows how
+  many unread messages, or new check-ins, it has.
 - **Contacts** show their kind, when their last advert was heard and how
   many hops away they are. Search them by name or key, show only one kind
   (or only favorites), and sort them by when they were last heard, by your
@@ -296,6 +297,34 @@ every few seconds and marks conversations with new messages.
   log out. A companion's telemetry, if it shares it.
 - **Room servers**: log in from Actions, and the room's posts show in its
   conversation, each with who wrote it; type to post in the room.
+- **Map and check-ins.** Radios check in on one channel, set in
+  `[checkins] channel` (below). A radio checks in by posting its position
+  there, `32.35008, -99.77465` (many radios can send theirs with a button),
+  and out by posting `checkout`; the node answers on the channel,
+  `@[Dana] checked in` (a radio's check-ins at most every 5 minutes) or
+  `@[Dana] checked out`. A position anywhere else, a direct message or
+  another channel, isn't a check-in. The Map tab lists each radio's latest check-in, newest first, and shows
+  them on a map of the counties in `[alerts] counties`: their outlines,
+  towns, and highways, and their streets and county roads as you zoom in.
+  Each check-in also says where it is in words, from the map's named roads:
+  `S 14th St & Sayles Blvd`, `Co Rd 150, 0.6 mi N of FM 89`, or
+  `0.4 mi W of US Hwy 83 & FM 707` when it's off the road. That's worked out
+  on the node's computer, so it needs no network, and is never logged. Pick
+  one to find it on the map; drag to move, scroll or pinch to zoom.
+  Check-ins are kept in `checkins.json` across restarts until the radio
+  checks out or you clear it. The log says who checked in, never where.
+
+  ```toml
+  [checkins]
+  channel = "#contingency-comm"  # a hashtag channel (added to the radio if it isn't there), or "Public"
+  ```
+
+  Without it there are no check-ins, though the map is still shown.
+- **The map works offline.** It's made once, from the Census Bureau's
+  TIGERweb, the first time the bot starts with a network, and kept in
+  `basemap.json` (a few MB; about a minute to make for 20 counties); it's
+  made again only when the counties change. Nothing is
+  fetched while you look at it.
 - Not in the console, on purpose: a factory reset, and exporting or
   importing the radio's private key.
 - **The log** says where each message went and how many characters it had,

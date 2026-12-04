@@ -23,8 +23,10 @@ from mesh_commands.output import SafeOutput
 from meshcore import EventType, MeshCore
 
 from .actions import ConsoleActions
-from .alerts import AlertTest, AlertWatcher, NoChannel, channel_slot, load_alert_test, load_alerts, read_channels
+from .alerts import AlertTest, AlertWatcher, NoChannel, channel_slot, load_alert_test, load_alerts, post, read_channels
+from .basemap import Basemap
 from .chat import ConsoleChat
+from .checkins import CHECKINS_FILE, CheckinChannel, Checkins, load_checkins
 from .config import channel_settings, load_admins, load_commands, load_config, retired_settings
 from .console import (
     ADVERTS_FILE,
@@ -37,7 +39,7 @@ from .console import (
     watch_console,
 )
 from .contacts import add_admins
-from .conversations import ROOM_POST, Conversations
+from .conversations import ROOM_POST, Conversations, split_sender
 from .radio_control import RadioControl
 from .state import State, duration
 from .web import load_console
@@ -125,6 +127,7 @@ async def _main():
     test_settings = load_alert_test(config)
     registry = load_commands(config)
     console_settings = load_console(config)
+    checkin_setting = load_checkins(config)
     for warning in [retired_settings(config), channel_settings(config), *admin_warnings]:
         if warning:
             print(f"Warning: {warning}")
@@ -226,16 +229,24 @@ async def _main():
         tasks.append(asyncio.create_task(alert_test.run()))
     console = None
     if conversations is not None:
+        basemap = Basemap(state.data_dir, alert_settings.counties)
+        checkins = Checkins(state.store(CHECKINS_FILE), lambda: mc.contacts, basemap.near)
+        checkin_channel = await open_checkin_channel(mc, checkins, checkin_setting)
         await name_channels(mc, conversations)
-        listen_for_console(mc, conversations, link)
+        listen_for_console(mc, conversations, link, checkin_channel)
+        tasks.append(asyncio.create_task(basemap.run()))
         chat = ConsoleChat(mc, link, conversations)
         actions = ConsoleActions(commands, link)
         radio = RadioControl(mc, chat, actions, conversations, channel, admins)
         await radio.start()
         console = ConsoleServer(console_settings.port, lambda: {**chat.snapshot(), "actions": actions.snapshot(),
-                                                                "radio": radio.snapshot()},
+                                                                "radio": radio.snapshot(),
+                                                                "checkins": checkins.snapshot(),
+                                                                "checkin_channel": checkin_channel and str(
+                                                                    checkin_channel.channel),
+                                                                "map": basemap.status()},
                                 state.data_dir, send=chat.send, favorite=chat.favorite, command=actions.run,
-                                radio=radio.do)
+                                radio=radio.do, clear_checkin=checkins.clear, basemap=lambda: basemap.body)
         try:
             await console.start()
         except OSError as e:
@@ -244,6 +255,9 @@ async def _main():
             console = None
         else:
             print(f"Console on http://127.0.0.1:{console.port}: open it with mesh-contingency-console.")
+    elif checkin_setting is not None:
+        print("Warning: [checkins] channel is set, but check-ins are taken only with the console on "
+              "([console] enabled = true).")
     stop_console = watch_console(loop, lambda line: link.in_background(run_console_command(mc, line, advert_times)))
     if stop_console:
         print("Type help for console commands (advert, advert flood, contacts).")
@@ -267,8 +281,9 @@ async def _main():
         loop.add_signal_handler(signal.SIGTERM, stopping.set)
     mc.subscribe(EventType.DISCONNECTED, on_disconnect)
     # Someone messaged from the console is chatted with: no reply to what isn't a command.
-    link.listen(Dispatcher(commands, roles, send, registry.disabled,
-                           chatting=conversations.is_chatting if conversations is not None else None))
+    dispatcher = Dispatcher(commands, roles, send, registry.disabled,
+                            chatting=conversations.is_chatting if conversations is not None else None)
+    link.listen(dispatcher)
     await mc.start_auto_message_fetching()
 
     try:
@@ -322,14 +337,41 @@ async def name_channels(mc, conversations):
                                    if name or any(key)}
 
 
-def listen_for_console(mc, conversations, link):
+async def open_checkin_channel(mc, checkins, channel):
+    """The CheckinChannel for the [checkins] channel, adding a hashtag
+    channel to the radio if it isn't there; None (and why, printed) if
+    there's none."""
+    if channel is None:
+        print("No check-ins: set [checkins] channel in config.toml to take them on a channel.")
+        return None
+    try:
+        slot = await channel_slot(mc, channel)
+    except NoChannel as e:
+        print(f"Warning: {str(e)[0].upper()}{str(e)[1:]}. No check-ins.")
+        return None
+    except Exception as e:  # the radio didn't answer
+        print(f"Warning: couldn't read the radio's channels ({e or type(e).__name__}); no check-ins.")
+        return None
+    print(f"Check-ins on the {channel} channel (slot {slot}).")
+    return CheckinChannel(checkins, channel, slot)
+
+
+def listen_for_console(mc, conversations, link, checkin_channel=None):
     """Keep the channel messages and the direct messages the radio receives
-    in conversations. Call before link.listen, so a message is kept before
+    in conversations, and check radios in and out on checkin_channel,
+    answering there. Call before link.listen, so a message is kept before
     its reply."""
     async def on_channel(event):
-        conversations.channel_heard(event.payload or {})
-        if (event.payload or {}).get("channel_idx") not in conversations.channel_names:
+        payload = event.payload or {}
+        conversations.channel_heard(payload)
+        slot = payload.get("channel_idx")
+        if slot not in conversations.channel_names:
             link.in_background(name_channels(mc, conversations))  # a channel added since startup
+        if checkin_channel is not None:
+            sender, text = split_sender(payload.get("text", ""))
+            reply = checkin_channel.heard(slot, sender, text)
+            if reply:
+                link.in_background(post(mc, slot, [reply], conversations))
 
     async def on_direct(event):
         payload = event.payload or {}

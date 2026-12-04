@@ -8,6 +8,20 @@ change how the bot is configured).
 ## [Unreleased]
 
 ### Added
+- Check-ins and a map in the console. Radios check in on the channel set
+  in the new `[checkins] channel` (e.g. `"#contingency-comm"`): a post of a
+  position (`32.35008, -99.77465`) checks the radio in, and a post of
+  `checkout` checks it out; the node answers on the channel,
+  `@[Dana] checked in` (at most every 5 minutes per radio). A new Map tab lists each radio's latest
+  check-in and shows them on a map of the `[alerts] counties`: outlines,
+  towns and highways, and streets and county roads as you zoom in, with
+  drag and zoom. Check-ins are kept in `checkins.json` until the radio
+  checks out or they're cleared, one at a time, from the console. Each
+  check-in shows its nearest cross streets (`S 14th St & Sayles Blvd`),
+  worked out from the map with no network. The map comes from the Census
+  Bureau's TIGERweb once, is kept in
+  `basemap.json`, and works offline. The log says who checked in, never
+  where.
 - Admin buttons in the console: a bar under the header with `Advert`,
   `Status` and `Test alert`, which run those commands on the node and show
   the reply on the page. `Advert` and `Test alert` ask for a second click,

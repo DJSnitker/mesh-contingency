@@ -1,7 +1,8 @@
 "use strict";
 // Reads /api/conversations every few seconds and shows it; sends messages
-// with /api/send, marks favorites with /api/favorite and runs the admin buttons with /api/command. Everything
-// from the mesh goes in as text (textContent), never as HTML.
+// with /api/send, marks favorites with /api/favorite and runs the admin buttons with /api/command. The map
+// is drawn from /api/basemap, read once, with the check-ins on it. Everything from the mesh goes in as text
+// (textContent), never as HTML.
 const REFRESH_MS = 3000;
 const $ = (id) => document.getElementById(id);
 let data = null;
@@ -10,7 +11,8 @@ const seen = {}; // conversation id -> time of the newest message seen
 let firstLoad = true;
 let sending = false;
 let starring = false;
-let tab = "channels"; // the list showing: "channels" or "contacts"
+let tab = "channels"; // the list showing: "channels", "contacts" or "map"
+const TABS = ["channels", "contacts", "map"];
 const CONFIRM_MS = 4000; // how long a button waits for its second click
 const RUNNING_MS = 1000; // how often to look again while a command runs
 let shownRun = 0; // the id of the run the result panel is for
@@ -113,18 +115,31 @@ function tabUnread(convos) {
 }
 
 function drawTabs() {
-  for (const [name, convos] of [["channels", data ? data.channels : []], ["contacts", data ? data.direct : []]]) {
+  if (tab === "map" && data) seenCheckin = newestCheckin();
+  const unreadIn = { channels: tabUnread(data ? data.channels : []), contacts: tabUnread(data ? data.direct : []),
+    map: data && tab !== "map" ? (data.checkins || []).filter((c) => c.time > seenCheckin).length : 0 };
+  for (const name of TABS) {
     const on = name === tab;
     $(`tab-${name}`).setAttribute("aria-selected", String(on));
     $(`tab-${name}`).tabIndex = on ? 0 : -1;
     $(`pane-${name}`).hidden = !on;
-    const n = tabUnread(convos);
+    const n = unreadIn[name];
     $(`unread-${name}`).hidden = !n;
     $(`unread-${name}`).textContent = String(n);
   }
+  drawMain();
+}
+
+// What the right side shows: the radio panel if it's open, else the map on the Map tab, else the conversation.
+function drawMain() {
+  const radioOpen = !$("radio-panel").hidden;
+  $("map-panel").hidden = radioOpen || tab !== "map";
+  document.querySelector(".chat").hidden = radioOpen || tab === "map";
+  if (!$("map-panel").hidden) drawMap();
 }
 
 function showTab(name) {
+  if (name !== "map" && tab === "map") document.querySelector(".layout").classList.remove("open");
   tab = name;
   try { sessionStorage.setItem("tab", name); } catch (e) { /* private window */ }
   drawTabs();
@@ -268,13 +283,15 @@ async function load() {
     if (!find(picked)) picked = data.channels.length ? data.channels[0].id : null;
     let saved = null;
     try { saved = sessionStorage.getItem("tab"); } catch (e) { /* private window */ }
-    tab = saved === "channels" || saved === "contacts" ? saved : (picked && picked.startsWith("dm") ? "contacts"
-      : "channels");
+    tab = TABS.includes(saved) ? saved : (picked && picked.startsWith("dm") ? "contacts" : "channels");
+    seenCheckin = newestCheckin();
     firstLoad = false;
   }
   drawList();
   drawChat();
   drawActions();
+  drawCheckins();
+  loadBasemap();
   return true;
 }
 
@@ -385,7 +402,7 @@ function radio(action, params, title, button) {
 
 function showRadio(open) {
   $("radio-panel").hidden = !open;
-  document.querySelector(".chat").hidden = open;
+  drawMain();
   $("radio-open").setAttribute("aria-expanded", String(open));
   if (open) {
     fillRadio();
@@ -579,6 +596,366 @@ function drawMenu() {
   $("contact-actions").replaceChildren(...items);
 }
 
+// --- the map and the check-ins
+
+const SVG = "http://www.w3.org/2000/svg";
+const SCALE = 100; // map units per degree of latitude
+const MAX_ZOOM = 200; // how far in from the whole map
+const STREET_ZOOM = 2.5; // the streets show from this far in
+const CELL = 0.1; // degrees: the streets are drawn in squares this big, and only the ones in view are shown
+let basemap = null; // /api/basemap, once read
+let basemapBuilt = null; // the "built" of the map read, to read it again if it's rebuilt
+let basemapAsked = false;
+let projection = null; // {lon0, lat0, k}: longitude is shrunk by k, cos(the middle latitude)
+let view = null; // the map's viewBox {x, y, w, h}, in map units
+let home = null; // the view that shows everything
+let pickedCheckin = null;
+let seenCheckin = 0; // the time of the newest check-in seen on the Map tab
+let checkinsDrawn = "";
+
+function svg(tag, attrs, text) {
+  const node = document.createElementNS(SVG, tag);
+  for (const [name, value] of Object.entries(attrs || {})) node.setAttribute(name, value);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function newestCheckin() {
+  return (data && data.checkins || []).reduce((t, c) => Math.max(t, c.time), 0);
+}
+
+function since(t) {
+  const s = Math.max(0, Date.now() / 1000 - t);
+  if (s < 90) return "just now";
+  if (s < 5400) return `${Math.round(s / 60)} min ago`;
+  if (s < 129600) return `${Math.round(s / 3600)} h ago`;
+  return `${Math.round(s / 86400)} days ago`;
+}
+
+function place(lon, lat) {
+  return [(lon - projection.lon0) * projection.k * SCALE, (projection.lat0 - lat) * SCALE];
+}
+
+function pathOf(lines, close) {
+  return lines.map((line) => line.map(([lon, lat], i) => {
+    const [x, y] = place(lon, lat);
+    return `${i ? "L" : "M"}${x.toFixed(2)} ${y.toFixed(2)}`;
+  }).join("") + (close ? "Z" : "")).join("");
+}
+
+async function loadBasemap() {
+  const status = data.map;
+  if (!status || !status.ready || basemapAsked || status.built === basemapBuilt) return;
+  basemapAsked = true;
+  try {
+    const res = await fetch("/api/basemap", { cache: "no-store" });
+    if (res.ok) {
+      basemap = await res.json();
+      basemapBuilt = basemap.built;
+      projection = null;
+      drawBasemap();
+    }
+  } catch (e) { /* asked again on the next refresh */ } finally {
+    basemapAsked = false;
+  }
+}
+
+// Where the map's middle is, from the counties, or from the check-ins with no map.
+function project() {
+  if (projection) return;
+  let box = basemap && basemap.bbox;
+  const checkins = data.checkins || [];
+  if (!box && checkins.length) {
+    const lons = checkins.map((c) => c.lon);
+    const lats = checkins.map((c) => c.lat);
+    box = [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)];
+  }
+  if (!box) return;
+  const lat0 = (box[1] + box[3]) / 2;
+  projection = { lon0: (box[0] + box[2]) / 2, lat0, k: Math.cos(lat0 * Math.PI / 180) };
+}
+
+function drawBasemap() {
+  project();
+  const counties = [];
+  const labels = [];
+  for (const outline of basemap ? basemap.outlines : []) {
+    counties.push(svg("path", { d: pathOf(outline.rings, true), class: "county" }));
+    const points = outline.rings.flat();
+    const [x, y] = place(points.reduce((a, p) => a + p[0], 0) / points.length,
+      points.reduce((a, p) => a + p[1], 0) / points.length);
+    labels.push(svg("text", { x: x.toFixed(2), y: y.toFixed(2), class: "county-name" }, outline.name));
+  }
+  $("map-counties").replaceChildren(...counties, ...labels);
+  const roads = basemap ? basemap.roads : [];
+  $("map-roads").replaceChildren(
+    svg("path", { d: pathOf(roads.filter((r) => !r.primary).flatMap((r) => r.lines)), class: "road" }),
+    svg("path", { d: pathOf(roads.filter((r) => r.primary).flatMap((r) => r.lines)), class: "road primary" }));
+  const cells = new Map();
+  for (const line of basemap ? basemap.streets || [] : []) {
+    const key = `${Math.floor(line[0][0] / CELL)} ${Math.floor(line[0][1] / CELL)}`;
+    if (!cells.has(key)) cells.set(key, []);
+    cells.get(key).push(line);
+  }
+  $("map-streets").replaceChildren(...[...cells.values()].map((lines) => {
+    const lons = lines.flat().map((p) => p[0]);
+    const lats = lines.flat().map((p) => p[1]);
+    const [x1, y1] = place(Math.min(...lons), Math.max(...lats));
+    const [x2, y2] = place(Math.max(...lons), Math.min(...lats));
+    const path = svg("path", { d: pathOf(lines), class: "street" });
+    path.box = [x1, y1, x2, y2];
+    return path;
+  }));
+  $("map-towns").replaceChildren(...(basemap ? basemap.towns : []).map((town) => {
+    const [x, y] = place(town.lon, town.lat);
+    const g = svg("g", { class: "town", transform: `translate(${x.toFixed(2)} ${y.toFixed(2)})` });
+    g.append(svg("circle", { r: 1 }), svg("text", { x: 0, dx: "0.55em", dy: "0.35em" }, town.name));
+    return g;
+  }));
+  home = null;
+  drawMap();
+}
+
+function homeView() {
+  const points = [];
+  if (basemap) points.push([basemap.bbox[0], basemap.bbox[3]], [basemap.bbox[2], basemap.bbox[1]]);
+  for (const c of data.checkins || []) points.push([c.lon, c.lat]);
+  if (!points.length || !projection) return null;
+  const xy = points.map(([lon, lat]) => place(lon, lat));
+  const xs = xy.map((p) => p[0]);
+  const ys = xy.map((p) => p[1]);
+  const pad = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), 10) * 0.05;
+  return fitTo(Math.min(...xs) - pad, Math.min(...ys) - pad, Math.max(...xs) + pad, Math.max(...ys) + pad);
+}
+
+// A view showing the box, the shape of the map on the page.
+function fitTo(x1, y1, x2, y2) {
+  const box = $("map-box");
+  const aspect = (box.clientWidth || 1) / (box.clientHeight || 1);
+  let w = x2 - x1;
+  let h = y2 - y1;
+  if (w / h > aspect) h = w / aspect; else w = h * aspect;
+  return { x: (x1 + x2 - w) / 2, y: (y1 + y2 - h) / 2, w, h };
+}
+
+function drawMap() {
+  if (!data || $("map-panel").hidden) return;
+  const status = data.map || {};
+  const info = [];
+  if (status.counties) info.push(`${status.counties} ${status.counties === 1 ? "county" : "counties"}`);
+  if (basemap) info.push(`map from ${when(basemap.built)}`);
+  $("map-info").textContent = info.join(" · ");
+  const note = $("map-note");
+  note.hidden = Boolean(basemap) && !status.problem;
+  note.textContent = !status.counties ? "No counties in config.toml's [alerts] counties, so there's no map: "
+    + "check-ins show on their own."
+    : status.problem ? `Couldn't ${basemap ? "update" : "make"} the map (${status.problem}). It's tried again `
+      + "every 10 minutes once there's a network."
+      : !basemap ? "Making the map of the counties. This needs the network once; after that it works offline." : "";
+  project();
+  if (!home) {
+    home = homeView();
+    if (home && !view) view = { ...home };
+  }
+  drawCheckinMarks();
+  applyView();
+}
+
+function drawCheckinMarks() {
+  if (!projection) return;
+  $("map-checkins").replaceChildren(...(data.checkins || []).slice().reverse().map((c) => {
+    const [x, y] = place(c.lon, c.lat);
+    const g = svg("g", { class: "mark" + (c.id === pickedCheckin ? " picked" : ""),
+      transform: `translate(${x.toFixed(2)} ${y.toFixed(2)})` });
+    g.append(svg("title", {}, [c.name, c.near, when(c.time), `${c.lat}, ${c.lon}`].filter(Boolean).join(" · ")));
+    g.append(svg("circle", { r: 1, class: "ring" }), svg("circle", { r: 1, class: "dot" }));
+    g.append(svg("text", { x: 0, dx: "0.8em", dy: "0.35em" }, c.name));
+    g.addEventListener("click", () => pickCheckin(c.id, false));
+    return g;
+  }));
+}
+
+// The viewBox, with the dots and words kept the same size on the page whatever the zoom.
+function applyView() {
+  if (!view) return;
+  const map = $("map");
+  map.setAttribute("viewBox", `${view.x} ${view.y} ${view.w} ${view.h}`);
+  const u = view.w / (map.clientWidth || 1); // map units per pixel
+  $("map-counties").setAttribute("font-size", 12 * u);
+  $("map-towns").setAttribute("font-size", 11.5 * u);
+  $("map-checkins").setAttribute("font-size", 13 * u);
+  for (const c of $("map-towns").querySelectorAll("circle")) c.setAttribute("r", 2.5 * u);
+  for (const c of $("map-checkins").querySelectorAll(".dot")) c.setAttribute("r", 5.5 * u);
+  for (const c of $("map-checkins").querySelectorAll(".ring")) c.setAttribute("r", 10 * u);
+  // More towns as the map is zoomed in, the biggest first.
+  const zoom = home ? home.w / view.w : 1;
+  const towns = $("map-towns").children;
+  const shown = Math.round(12 * zoom * zoom);
+  for (let i = 0; i < towns.length; i++) towns[i].classList.toggle("off", i >= shown);
+  $("map-counties").classList.toggle("names-off", zoom > 6);
+  // The streets, once in far enough, and only the squares of them in view.
+  const streets = zoom >= STREET_ZOOM;
+  $("map-streets").classList.toggle("off", !streets);
+  if (streets) {
+    for (const path of $("map-streets").children) {
+      const [x1, y1, x2, y2] = path.box;
+      path.classList.toggle("off", x2 < view.x || x1 > view.x + view.w || y2 < view.y || y1 > view.y + view.h);
+    }
+  }
+}
+
+function zoomBy(factor, cx, cy) {
+  if (!view || !home) return;
+  const w = Math.min(home.w * 2, Math.max(home.w / MAX_ZOOM, view.w / factor));
+  const f = w / view.w;
+  const px = cx ?? view.x + view.w / 2;
+  const py = cy ?? view.y + view.h / 2;
+  view = { x: px - (px - view.x) * f, y: py - (py - view.y) * f, w, h: view.h * f };
+  applyView();
+}
+
+function centerOn(lon, lat, zoom) {
+  const [x, y] = place(lon, lat);
+  const w = Math.min(view.w, home.w / zoom);
+  const h = view.h * w / view.w;
+  view = { x: x - w / 2, y: y - h / 2, w, h };
+  applyView();
+}
+
+function pickCheckin(id, center) {
+  pickedCheckin = id;
+  const c = (data.checkins || []).find((x) => x.id === id);
+  checkinsDrawn = "";
+  drawCheckins();
+  if (tab !== "map") showTab("map");
+  document.querySelector(".layout").classList.add("open");
+  drawMain();
+  if (c && center && projection && view && home) centerOn(c.lon, c.lat, 4);
+  else drawCheckinMarks();
+  applyView();
+}
+
+// How radios check in: on the [checkins] channel, or not at all.
+function drawCheckinNote(channel) {
+  const note = $("checkin-note");
+  if (!channel) {
+    note.replaceChildren("No check-ins: set ", el("code", "", "[checkins] channel"),
+      " in config.toml to take them on a channel.");
+    return;
+  }
+  note.replaceChildren("A radio checks in by posting its position on ", el("strong", "", channel), ", like ",
+    el("code", "", "32.35008, -99.77465"), ", and out by posting ", el("code", "", "checkout"),
+    ". The node answers there. Each radio's latest is kept until it checks out or you clear it.");
+}
+
+function drawCheckins() {
+  const checkins = (data && data.checkins) || [];
+  const key = JSON.stringify([checkins, pickedCheckin, Math.floor(Date.now() / 60000)]);
+  if (key === checkinsDrawn) return;
+  checkinsDrawn = key;
+  drawCheckinNote(data && data.checkin_channel);
+  $("checkin-count").textContent = checkins.length ? String(checkins.length) : "";
+  $("checkins").replaceChildren(...(checkins.length ? checkins.map((c) => {
+    const li = el("li", "checkin" + (c.id === pickedCheckin ? " picked" : ""));
+    const b = el("button", "item");
+    b.type = "button";
+    const label = el("span", "name");
+    label.append(el("span", "", c.name));
+    if (c.near) label.append(el("span", "near", c.near));
+    label.append(el("span", "last", `${since(c.time)} · ${c.via}`));
+    label.append(el("span", "last mono", `${c.lat.toFixed(5)}, ${c.lon.toFixed(5)}`));
+    b.append(label);
+    b.title = `Checked in ${when(c.time)}`;
+    b.addEventListener("click", () => pickCheckin(c.id, true));
+    const clear = el("button", "radio-button small", "Clear");
+    clear.type = "button";
+    clear.dataset.confirm = "Clear it?";
+    clear.title = `Clear ${c.name}'s check-in from the map`;
+    clear.addEventListener("click", async () => {
+      if (confirmFirst(clear)) return;
+      if (pickedCheckin === c.id) pickedCheckin = null;
+      await post("/api/checkins/clear", { id: c.id }, `Clear ${c.name}`, clear);
+    });
+    li.append(b, clear);
+    return li;
+  }) : [el("li", "none", "No check-ins yet.")]));
+  if (!$("map-panel").hidden) drawCheckinMarks();
+  applyView();
+}
+
+function setUpMap() {
+  const map = $("map");
+  const pointers = new Map();
+  let pinch = 0;
+  const toMap = (e) => {
+    const r = map.getBoundingClientRect();
+    return [view.x + (e.clientX - r.left) / r.width * view.w, view.y + (e.clientY - r.top) / r.height * view.h];
+  };
+  map.addEventListener("pointerdown", (e) => {
+    if (!view || e.target.closest(".mark")) return; // a check-in is clicked, not dragged
+    pointers.set(e.pointerId, [e.clientX, e.clientY]);
+    map.setPointerCapture(e.pointerId);
+    map.classList.add("dragging");
+  });
+  map.addEventListener("pointermove", (e) => {
+    const last = pointers.get(e.pointerId);
+    if (!last || !view) return;
+    const u = view.w / (map.clientWidth || 1);
+    if (pointers.size === 1) {
+      view.x -= (e.clientX - last[0]) * u;
+      view.y -= (e.clientY - last[1]) * u;
+    }
+    pointers.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      if (pinch) {
+        const r = map.getBoundingClientRect();
+        const mx = (a[0] + b[0]) / 2;
+        const my = (a[1] + b[1]) / 2;
+        zoomBy(d / pinch, view.x + (mx - r.left) / r.width * view.w, view.y + (my - r.top) / r.height * view.h);
+      }
+      pinch = d;
+    }
+    applyView();
+  });
+  const up = (e) => {
+    pointers.delete(e.pointerId);
+    pinch = 0;
+    if (!pointers.size) map.classList.remove("dragging");
+  };
+  map.addEventListener("pointerup", up);
+  map.addEventListener("pointercancel", up);
+  map.addEventListener("wheel", (e) => {
+    if (!view) return;
+    e.preventDefault();
+    zoomBy(e.deltaY < 0 ? 1.25 : 0.8, ...toMap(e));
+  }, { passive: false });
+  map.addEventListener("dblclick", (e) => { if (view) zoomBy(2, ...toMap(e)); });
+  $("zoom-in").addEventListener("click", () => zoomBy(1.6));
+  $("zoom-out").addEventListener("click", () => zoomBy(1 / 1.6));
+  $("zoom-fit").addEventListener("click", () => {
+    home = homeView();
+    if (home) view = { ...home };
+    applyView();
+  });
+  $("map-back").addEventListener("click", () => document.querySelector(".layout").classList.remove("open"));
+  $("map-open").addEventListener("click", () => {
+    document.querySelector(".layout").classList.add("open");
+    drawMain();
+  });
+  // A new size: keep the middle and the zoom.
+  new ResizeObserver(() => {
+    const box = $("map-box");
+    if (!view || !home || !box.clientWidth || !box.clientHeight) return;
+    const h = view.w * (box.clientHeight || 1) / (box.clientWidth || 1);
+    view = { ...view, y: view.y + (view.h - h) / 2, h };
+    const fresh = homeView();
+    if (fresh) home = fresh;
+    applyView();
+  }).observe($("map-box"));
+}
+
 async function refresh() {
   try {
     if (!(await load())) return; // signed out: stop asking
@@ -668,15 +1045,20 @@ function remember(id) {
   });
 }
 
-for (const name of ["channels", "contacts"]) {
-  $(`tab-${name}`).addEventListener("click", () => showTab(name));
+for (const name of TABS) {
+  $(`tab-${name}`).addEventListener("click", () => {
+    showTab(name);
+    if (!$("radio-panel").hidden) showRadio(false);
+  });
 }
 // Left and right arrows move between the tabs, as a tab list should.
 $("tab-channels").parentElement.addEventListener("keydown", (e) => {
   if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-  showTab(tab === "channels" ? "contacts" : "channels");
+  const step = e.key === "ArrowRight" ? 1 : TABS.length - 1;
+  showTab(TABS[(TABS.indexOf(tab) + step) % TABS.length]);
   $(`tab-${tab}`).focus();
 });
+setUpMap();
 remember("kind");
 remember("sort");
 $("star").addEventListener("click", star);

@@ -52,9 +52,11 @@
   <nav class="list" aria-label="Conversations">
     <div class="tabs" role="tablist" aria-label="Channels or contacts">
       <button id="tab-channels" class="tab" type="button" role="tab" aria-controls="pane-channels"
-              aria-selected="true">Channels <span id="unread-channels" class="badge" hidden></span></button>
+              aria-selected="true"><span class="tab-label">Channels<span id="unread-channels" class="badge" hidden></span></span></button>
       <button id="tab-contacts" class="tab" type="button" role="tab" aria-controls="pane-contacts"
-              aria-selected="false">Contacts <span id="unread-contacts" class="badge" hidden></span></button>
+              aria-selected="false"><span class="tab-label">Contacts<span id="unread-contacts" class="badge" hidden></span></span></button>
+      <button id="tab-map" class="tab" type="button" role="tab" aria-controls="pane-map"
+              aria-selected="false"><span class="tab-label">Map<span id="unread-map" class="badge" hidden></span></span></button>
     </div>
     <div id="pane-channels" class="pane" role="tabpanel" aria-labelledby="tab-channels">
       <div id="channels"></div>
@@ -84,6 +86,12 @@
       <h2>All contacts <span id="contact-count" class="count"></span></h2>
       <div id="contacts"></div>
     </div>
+    <div id="pane-map" class="pane" role="tabpanel" aria-labelledby="tab-map" hidden>
+      <h2>Check-ins <span id="checkin-count" class="count"></span></h2>
+      <button id="map-open" class="radio-button phone-only" type="button">Show the map</button>
+      <ul id="checkins" class="checkins"></ul>
+      <p id="checkin-note" class="fine pane-note"></p>
+    </div>
   </nav>
   <section class="chat">
     <header class="chat-head">
@@ -110,6 +118,30 @@
       </div>
     </form>
     <p id="no-compose" class="no-compose" hidden></p>
+  </section>
+  <section id="map-panel" class="panel map-panel" aria-labelledby="map-title" hidden>
+    <header class="chat-head">
+      <button id="map-back" class="back" type="button" aria-label="Back to the check-ins">‹</button>
+      <div class="chat-title">
+        <h1 id="map-title">Map</h1>
+        <div id="map-info" class="chat-info"></div>
+      </div>
+      <div class="map-zoom">
+        <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
+        <button id="zoom-out" type="button" aria-label="Zoom out">−</button>
+        <button id="zoom-fit" type="button" title="Show all the counties and check-ins">Fit</button>
+      </div>
+    </header>
+    <div id="map-box" class="map-box">
+      <svg id="map" class="map" role="img" aria-labelledby="map-title" xmlns="http://www.w3.org/2000/svg">
+        <g id="map-counties"></g>
+        <g id="map-streets"></g>
+        <g id="map-roads"></g>
+        <g id="map-towns"></g>
+        <g id="map-checkins"></g>
+      </svg>
+      <p id="map-note" class="map-note" hidden></p>
+    </div>
   </section>
   <section id="radio-panel" class="panel" aria-labelledby="radio-title" hidden>
     <header class="chat-head">

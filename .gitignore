@@ -15,6 +15,9 @@ area_weather.json
 watch.json
 backup.json
 history.json
+checkins.json
+# The console's map of the counties, from the Census Bureau.
+basemap.json
 *.json.tmp
 backups/
 # The web console's link, with the key that opens it.

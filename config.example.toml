@@ -46,6 +46,13 @@ at_startup = true    # also advert when the bot starts (not again within 30 min)
 enabled = false      # true to turn it on
 port = 8737          # on 127.0.0.1 only
 
+# Check-ins, shown on the console's map: a radio posts its position on this
+# channel to check in, and "checkout" to check out; the node answers there.
+# A hashtag channel (added to the radio if it isn't there), or "Public".
+# Leave it out for none.
+[checkins]
+# channel = "#contingency-comm"
+
 # Who may use each command: "admin" (the radios above), "public" (anyone who
 # can message the node) or "disabled".
 [commands]

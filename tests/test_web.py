@@ -102,11 +102,16 @@ class SendTest(unittest.TestCase):
             self.radio_calls.append((action, params))
             return self.why
 
+        def clear_checkin(radio_id):
+            self.cleared.append(radio_id)
+            return self.why
+
         self.favorites = []
         self.commands = []
         self.radio_calls = []
+        self.cleared = []
         self.server = ConsoleServer(8737, lambda: {}, key=KEY, send=send, favorite=favorite, command=command,
-                                    radio=radio)
+                                    radio=radio, clear_checkin=clear_checkin)
 
     def post(self, body=b'{"to": "ch0", "text": "hi"}', path="/api/send", cookie=KEY,
              kind="application/json", origin="http://127.0.0.1:8737", site="same-origin"):
@@ -202,6 +207,39 @@ class SendTest(unittest.TestCase):
         status, answer = self.post(b'{"action": "factory_reset"}', path="/api/radio")
         self.assertEqual((status, json.loads(answer)), (400, {"error": "The console can't do that."}))
         self.assertEqual(len(self.radio_calls), 3)
+
+    def test_clear_a_checkin(self):
+        status, answer = self.post(b'{"id": "kd0d0d0d0d0d0"}', path="/api/checkins/clear")
+        self.assertEqual((status, json.loads(answer)), (202, {"ok": True}))
+        self.assertEqual(self.cleared, ["kd0d0d0d0d0d0"])
+        for body in (b'{"id": 1}', b'{}', b"[]"):
+            with self.subTest(body=body):
+                self.assertEqual(self.post(body, path="/api/checkins/clear")[0], 400)
+        for case, expected in (({"origin": "https://evil.example"}, 403), ({"site": "cross-site"}, 403),
+                               ({"kind": "text/plain"}, 415), ({"cookie": None}, 403)):
+            with self.subTest(case):
+                self.assertEqual(self.post(b'{"id": "nDana"}', path="/api/checkins/clear", **case)[0], expected)
+        self.why = "That check-in was already cleared."
+        status, answer = self.post(b'{"id": "nDana"}', path="/api/checkins/clear")
+        self.assertEqual((status, json.loads(answer)), (400, {"error": "That check-in was already cleared."}))
+        self.assertEqual(self.cleared, ["kd0d0d0d0d0d0", "nDana"])
+
+    def test_the_map(self):
+        def get(server, cookie=KEY):
+            head = "GET /api/basemap HTTP/1.1\r\nHost: 127.0.0.1:8737\r\n"
+            if cookie:
+                head += f"Cookie: {COOKIE}={cookie}\r\n"
+            return server.answer(head + "\r\n")
+
+        body = [None]
+        server = ConsoleServer(8737, lambda: {}, key=KEY, basemap=lambda: body[0])
+        self.assertEqual(get(server)[0], 404)  # not built yet
+        body[0] = b'{"towns": []}'
+        status, headers, answer = get(server)
+        self.assertEqual((status, headers["Content-Type"], answer),
+                         (200, "application/json; charset=utf-8", b'{"towns": []}'))
+        self.assertEqual(get(server, cookie=None)[0], 403)
+        self.assertEqual(get(ConsoleServer(8737, lambda: {}, key=KEY))[0], 404)
 
     def test_read_only_without_send(self):
         server = ConsoleServer(8737, lambda: {}, key=KEY)
