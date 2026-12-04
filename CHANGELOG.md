@@ -5,6 +5,41 @@ What changed in each release of mesh-contingency. The format follows
 [Semantic Versioning](https://semver.org/) (before 1.0, a minor version could
 change how the bot is configured).
 
+## [Unreleased]
+
+### Added
+- Admin buttons in the console: a bar under the header with `Advert`,
+  `Status` and `Test alert`, which run those commands on the node and show
+  the reply on the page. `Advert` and `Test alert` ask for a second click,
+  since they reach the whole mesh. A command `[commands]` doesn't turn on
+  has no button.
+- `Weather…` in the console's bar: type a zipcode or a county and state,
+  and the `wx` reply shows on the page.
+- A zero-hop advert button in the console's bar.
+- The console's radio panel (`Radio…`): the radio's name, TX power,
+  position, frequency settings (MeshCore's presets, or the four values),
+  manual-add mode, clock, reboot and statistics; adding and removing
+  channels; adding contacts it heard, or from a contact card; this node's
+  card.
+- Contact actions in the console: find, trace and reset a path; share a
+  contact, show its card, remove it; log in to a repeater, room server or
+  sensor for its status, telemetry, neighbours and access list, and as admin
+  type commands to its command line.
+- The radio panel also has: which kinds of node to add even in manual-add
+  mode (and replacing the oldest when the list is full); who may ask the
+  node for its battery, location and sensor telemetry; Nearby nodes, which
+  asks the nodes in direct range to answer.
+- Room servers in the console: the room's posts show with who wrote each,
+  and you can post in it.
+
+### Fixed
+
+- Once logged in to a room server, a post in the room such as `help` or
+  `wx 79601` ran as a command, and the reply was posted in the room as the
+  node; a post that wasn't a command got `unrecognized user or function`
+  back in the room. The bot now answers only plain direct messages: not a
+  room's posts or a repeater's command-line replies.
+
 ## [1.5.0] - 2026-12-03
 
 ### Added

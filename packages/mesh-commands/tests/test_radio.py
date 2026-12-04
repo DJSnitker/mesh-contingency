@@ -82,6 +82,10 @@ class MeshLinkTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(set(self.radio.handlers), {EventType.CONTACT_MSG_RECV})
         await self.radio.dm(DANA.upper(), "help")
         self.assertEqual(heard, [(DANA, Sender("Dana", full_key(DANA)), "help")])
+        # A room server's post, and a repeater's command-line reply, aren't for the commands.
+        await self.radio.dm(DANA, "wx 79601", txt_type=2, signature="c3c3c3c3")
+        await self.radio.dm(DANA, "OK", txt_type=1)
+        self.assertEqual(len(heard), 1)
 
 
 if __name__ == "__main__":

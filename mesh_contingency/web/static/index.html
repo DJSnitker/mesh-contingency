@@ -20,6 +20,34 @@
   </div>
   <div id="status" class="status">Loading…</div>
 </header>
+<nav id="admin" class="menubar" aria-label="The node">
+  <span class="menubar-label">Node</span>
+  <button class="action" type="button" data-command="advert" data-confirm="Send a flood advert?"
+          title="Send a flood advert now, so radios across the mesh find the node">Advert</button>
+  <button class="action" type="button" data-command="advert" data-text="zero"
+          title="A zero-hop advert: only radios in direct range hear it">Zero-hop advert</button>
+  <button class="action" type="button" data-command="status"
+          title="How the node is doing: radio, battery, alerts, last advert">Status</button>
+  <button class="action" type="button" data-command="testalert" data-confirm="Post the test now?"
+          title="Post the test message to the alert channel now">Test alert</button>
+  <button id="wx-open" class="action" type="button" data-command="wx" aria-expanded="false" aria-controls="wx-form"
+          title="The weather for a zipcode or county, from the node">Weather…</button>
+  <button id="radio-open" class="action always" type="button" aria-expanded="false" aria-controls="radio-panel"
+          title="The radio's settings, channels, contacts and statistics">Radio…</button>
+</nav>
+<form id="wx-form" class="wx-form" hidden>
+  <label for="wx-place">Weather for</label>
+  <input id="wx-place" type="text" maxlength="80" autocomplete="off" placeholder="Zipcode, or county and state">
+  <button id="wx-get" type="submit">Get weather</button>
+  <button id="wx-cancel" class="wx-cancel" type="button">Cancel</button>
+</form>
+<div id="result" class="result" role="status" aria-live="polite" hidden>
+  <div class="result-text">
+    <strong id="result-title"></strong>
+    <ol id="result-lines"></ol>
+  </div>
+  <button id="result-close" class="result-close" type="button" aria-label="Close">×</button>
+</div>
 <main class="layout">
   <nav class="list" aria-label="Conversations">
     <div class="tabs" role="tablist" aria-label="Channels or contacts">
@@ -66,6 +94,10 @@
         <div id="chat-info" class="chat-info"></div>
       </div>
       <button id="star" class="star" type="button" aria-pressed="false" hidden>☆</button>
+      <details id="contact-menu" class="menu" hidden>
+        <summary>Actions</summary>
+        <div id="contact-actions" class="menu-items"></div>
+      </details>
     </header>
     <ol id="messages" class="messages" aria-live="polite"></ol>
     <p id="empty" class="empty">Messages heard since the bot started show here. Nothing is kept after a restart.</p>
@@ -78,6 +110,109 @@
       </div>
     </form>
     <p id="no-compose" class="no-compose" hidden></p>
+  </section>
+  <section id="radio-panel" class="panel" aria-labelledby="radio-title" hidden>
+    <header class="chat-head">
+      <button id="radio-back" class="back" type="button" aria-label="Back to conversations">‹</button>
+      <div class="chat-title">
+        <h1 id="radio-title">Radio</h1>
+        <div id="radio-info" class="chat-info"></div>
+      </div>
+      <button id="radio-close" class="result-close" type="button" aria-label="Close the radio panel">×</button>
+    </header>
+    <div class="panel-body">
+      <section class="card">
+        <h2>Settings</h2>
+        <form class="radio-form" data-action="set_name">
+          <label>Name <input name="name" type="text" maxlength="31" autocomplete="off" required></label>
+          <button type="submit">Save</button>
+          <p class="fine">Other radios see a new name after the node's next advert.</p>
+        </form>
+        <form class="radio-form" data-action="set_power">
+          <label><span>TX power, dBm <span id="max-power"></span></span>
+            <input name="power" type="number" min="1" step="1" required></label>
+          <button type="submit">Save</button>
+        </form>
+        <form class="radio-form" data-action="set_position">
+          <label>Latitude <input name="lat" type="number" step="any" min="-90" max="90" required></label>
+          <label>Longitude <input name="lon" type="number" step="any" min="-180" max="180" required></label>
+          <label class="check"><input name="share" type="checkbox"> Share it in adverts</label>
+          <button type="submit">Save</button>
+        </form>
+        <form class="radio-form" data-action="manual_add" data-instant>
+          <label class="check"><input name="on" type="checkbox"> Manual add: new nodes wait under
+            Heard until you add them (admins' radios are added)</label>
+        </form>
+        <form id="autoadd" class="radio-form" data-action="set_autoadd" data-instant hidden>
+          <span class="fine">With manual add on, still add by itself:</span>
+          <label class="check"><input name="chat" type="checkbox"> Companions</label>
+          <label class="check"><input name="repeater" type="checkbox"> Repeaters</label>
+          <label class="check"><input name="room" type="checkbox"> Room servers</label>
+          <label class="check"><input name="sensor" type="checkbox"> Sensors</label>
+          <label class="check"><input name="overwrite" type="checkbox"> When the list is full, replace the oldest
+            non-favorite</label>
+        </form>
+        <form class="radio-form" data-action="set_telemetry" data-instant>
+          <span class="fine">Who may ask this node for its telemetry:</span>
+          <label>Battery <select name="base" data-number></select></label>
+          <label>Location <select name="loc" data-number></select></label>
+          <label>Sensors <select name="env" data-number></select></label>
+        </form>
+        <div class="row">
+          <button class="radio-button" type="button" data-action="stats">Statistics</button>
+          <button class="radio-button" type="button" data-action="sync_clock">Set the clock</button>
+          <button class="radio-button" type="button" data-action="card" data-to="self">This node's card</button>
+          <button class="radio-button" type="button" data-action="discover"
+                  title="Ask the nodes in direct range to answer, with how well each hears this one">Nearby nodes</button>
+          <button class="radio-button warn" type="button" data-action="reboot"
+                  data-confirm="Reboot the radio? The bot restarts too">Reboot</button>
+        </div>
+      </section>
+      <section class="card">
+        <h2>Frequency</h2>
+        <p id="radio-now" class="fine"></p>
+        <form id="radio-freq" class="radio-form" data-action="set_radio">
+          <label>Preset <select name="preset" id="preset"><option value="">Other settings…</option></select></label>
+          <div id="custom-radio" class="custom" hidden>
+            <label>MHz <input name="freq" type="number" step="any" min="150" max="960"></label>
+            <label>BW kHz <select name="bw">
+              <option>7.8</option><option>10.4</option><option>15.6</option><option>20.8</option>
+              <option>31.25</option><option>41.7</option><option>62.5</option><option>125</option>
+              <option>250</option><option>500</option></select></label>
+            <label>SF <input name="sf" type="number" min="5" max="12" step="1"></label>
+            <label>CR <input name="cr" type="number" min="5" max="8" step="1"></label>
+          </div>
+          <button type="submit" class="warn" data-confirm="Change it and reboot the radio?">Change…</button>
+          <p class="fine">Every radio on a mesh uses the same settings: a node on others hears no one. The radio
+            reboots to use them, and the bot restarts with it.</p>
+        </form>
+      </section>
+      <section class="card">
+        <h2>Channels <span id="channel-count" class="count"></span></h2>
+        <ul id="radio-channels" class="rows"></ul>
+        <form class="radio-form" data-action="add_channel">
+          <label>Name <input name="name" type="text" maxlength="31" placeholder="#hashtag, or a private name"
+                             autocomplete="off" required></label>
+          <label>Key <input name="key" type="text" maxlength="32" placeholder="32 hex digits; empty for a new one"
+                            autocomplete="off"></label>
+          <button type="submit">Add</button>
+          <p class="fine">A hashtag channel's key comes from its name: anyone who knows the name can join. A private
+            channel gets a new key unless you paste one.</p>
+        </form>
+      </section>
+      <section class="card">
+        <h2>Contacts</h2>
+        <h3>Heard, not added <span id="pending-count" class="count"></span></h3>
+        <ul id="radio-pending" class="rows"></ul>
+        <form class="radio-form" data-action="import_card">
+          <label>Contact card <input name="card" type="text" placeholder="meshcore://…" autocomplete="off"
+                                     required></label>
+          <button type="submit">Add</button>
+        </form>
+        <p class="fine">Pick a contact in the Contacts tab for its path, card, removal and, for a repeater or room
+          server, logging in to it.</p>
+      </section>
+    </div>
   </section>
 </main>
 </body>

@@ -259,6 +259,45 @@ every few seconds and marks conversations with new messages.
 - **Favorites** come first in the list. Pick a contact (any kind) and press
   `☆ Favorite`. The mark is kept on the radio, in the contact's favorite
   flag, not in the browser, so it lasts through restarts.
+- **Admin buttons**, in a bar under the header: `Advert` (a flood advert),
+  `Status` and `Test alert` run those commands on the node, as an admin's
+  direct message would, and show the reply below the bar. `Advert` and
+  `Test alert` reach the whole mesh, so they ask for a second click. Only the
+  commands `[commands]` turns on have a button; admin rights and rate
+  limits don't apply, since the console is the node's own computer. The log
+  says which command ran, never its reply.
+- **Weather…** in the same bar opens a box for a zipcode or a county and
+  state, and runs `wx` for it, as a message to the node would. The reply
+  shows below the bar; nothing goes over the mesh. The log doesn't say
+  which place.
+- **Zero-hop advert** next to `Advert`: heard only by radios in direct range.
+- **Radio…** opens the radio panel, to run the radio from the console
+  instead of the MeshCore app:
+  - its name, TX power, position (and whether adverts carry it), manual-add
+    mode and which kinds of node it still adds by itself (on firmware that
+    has it), who may ask it for its battery, location and sensor telemetry,
+    its clock, a reboot, and its statistics;
+  - **Nearby nodes**: asks the nodes in direct range to answer, with how
+    well each hears this node and how well it's heard;
+  - its frequency settings, from MeshCore's presets or the four values. It
+    asks first: a node on other settings than the mesh hears no one. The
+    radio reboots to use them, and the bot restarts with it;
+  - its channels: add a hashtag channel, or a private one (with a key you
+    paste, or a new one it shows you); remove one, except Public and the
+    alert channel;
+  - contacts the radio heard but didn't add (in manual-add mode), to add;
+    adding one from a contact card (`meshcore://...`); this node's own card.
+- **Actions** in a contact's header: find a path to it, trace it, reset it;
+  share it with radios in range, show its card, or remove it from the radio.
+  For a repeater, room server or sensor: log in (the password goes to the
+  radio, never the log), then its status, telemetry, neighbours and, as
+  admin, its access list and its command line (type `get tx`, `set af 2`
+  and so on; the reply shows on the page, and the log never has the command);
+  log out. A companion's telemetry, if it shares it.
+- **Room servers**: log in from Actions, and the room's posts show in its
+  conversation, each with who wrote it; type to post in the room.
+- Not in the console, on purpose: a factory reset, and exporting or
+  importing the radio's private key.
 - **The log** says where each message went and how many characters it had,
   never what it said, and which contacts were made favorites.
 - The radio only hands over channel messages for the channels in its slots.
