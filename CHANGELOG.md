@@ -7,19 +7,21 @@ change how the bot is configured).
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-04
+
 ### Added
 - Check-ins and a map in the console. Radios check in on the channel set
   in the new `[checkins] channel` (e.g. `"#contingency-comm"`): a post of a
   position (`32.35008, -99.77465`) checks the radio in, and a post of
   `checkout` checks it out; the node answers on the channel,
-  `@[Dana] checked in` (at most every 5 minutes per radio). A new Map tab lists each radio's latest
-  check-in and shows them on a map of the `[alerts] counties`: outlines,
-  towns and highways, and streets and county roads as you zoom in, with
-  drag and zoom. Check-ins are kept in `checkins.json` until the radio
-  checks out or they're cleared, one at a time, from the console. Each
-  check-in shows its nearest cross streets (`S 14th St & Sayles Blvd`),
-  worked out from the map with no network. The map comes from the Census
-  Bureau's TIGERweb once, is kept in
+  `@[Dana] checked in` (at most every 5 minutes per radio). A new Map tab
+  lists each radio's latest check-in and shows them on a map of the
+  `[alerts] counties`: outlines, towns and highways, and streets and county
+  roads as you zoom in, with drag and zoom. Check-ins are kept in
+  `checkins.json` until the radio checks out or they're cleared, one at a
+  time, from the console. Each check-in shows its nearest cross streets
+  (`S 14th St & Sayles Blvd`), worked out from the map with no network. The
+  map comes from the Census Bureau's TIGERweb once, is kept in
   `basemap.json`, and works offline. The log says who checked in, never
   where.
 - Admin buttons in the console: a bar under the header with `Advert`,
@@ -45,6 +47,13 @@ change how the bot is configured).
   asks the nodes in direct range to answer.
 - Room servers in the console: the room's posts show with who wrote each,
   and you can post in it.
+
+### Changed
+
+- The console's tabs (Channels, Contacts, Map) are easier to read: plain
+  labels, equal widths, and the unread count beside each label; the list
+  on the left is a little wider.
+- Requires mesh-commands 0.2.1 (in `packages/mesh-commands`).
 
 ### Fixed
 
@@ -1037,6 +1046,7 @@ release.
 6. Optionally, run it as a service: see "Running as a systemd Service on
    Linux" in the wiki.
 
+[1.6.0]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v1.6.0
 [1.5.0]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v1.5.0
 [1.4.1]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v1.4.1
 [1.3.0]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v1.3.0

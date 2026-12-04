@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mesh-contingency"
-version = "1.5.0"
+version = "1.6.0"
 description = "MeshCore bot that posts National Weather Service alerts to the Public channel, with admin commands to post, test and check on it, a weather report and forecast for anyone, and a console in the browser to read and send the radio's messages"
 readme = "README.md"
 license = "LicenseRef-Proprietary"
@@ -15,7 +15,7 @@ requires-python = ">=3.11"
 # them; Dependabot proposes a new range when one is released. mesh-commands is
 # in packages/mesh-commands, installed alongside:
 #   pip install -e packages/mesh-commands -e .
-dependencies = ["meshcore>=2.3.17,<2.4", "mesh-commands>=0.2,<0.3"]
+dependencies = ["meshcore>=2.3.17,<2.4", "mesh-commands>=0.2.1,<0.3"]
 
 [project.optional-dependencies]
 # Development tools; CI's lint job installs these. Pinned so a new lint rule
