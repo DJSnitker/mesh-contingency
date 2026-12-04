@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 - 2026-12-04
 
 - `MeshLink.listen` hands over only plain direct messages: not a room
   server's posts (`txt_type` 2) or a repeater's command-line replies (1).

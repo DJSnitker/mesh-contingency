@@ -24,7 +24,7 @@ from .radio import MeshLink
 from .registry import Registry
 from .replies import MAX_PARTS, MAX_REPLY_LEN, fit_reply, pack, page, split_reply, to_messages
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 
 __all__ = [
     "ADMIN", "DEFAULT_TIMEOUT", "DISABLED", "LEVELS", "MAX_PARTS", "MAX_REPLY_LEN", "PUBLIC", "UNRECOGNIZED_REPLY",
