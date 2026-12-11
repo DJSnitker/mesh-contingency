@@ -14,7 +14,8 @@ channels, contacts heard but not added, logins) is in snapshot().
   statistics.
 - Channels: add a hashtag channel, or a private one with a key (made up if
   none is given), in the first empty slot; remove one. Public and the alert
-  channel can't be removed here.
+  channel and the [[teams]] channels can't be removed here. A private channel's key is shown on the
+  page, so it can be passed to whoever should join.
 - Contacts: add one the radio heard but didn't add (manual-add mode), or
   from a contact card (meshcore://...); remove one; reset its path, find a
   new one, or trace it; share it with radios in range, or show its card;
@@ -133,12 +134,13 @@ def telemetry_lines(lpp):
 
 
 class RadioControl:
-    def __init__(self, mc, chat, jobs, conversations, alert_channel=None, admins=()):
+    def __init__(self, mc, chat, jobs, conversations, alert_channel=None, admins=(), teams=()):
         self.mc = mc
         self.chat = chat  # finds contacts as the page names them
         self.jobs = jobs  # actions.ConsoleActions: where runs are shown
         self.conversations = conversations
         self.alert_channel = alert_channel  # alerts.Channel, kept off the remove list
+        self.teams = list(teams)  # [[teams]]'s team.Teams, likewise
         self.admins = admins
         self.device = {}  # the radio's model, firmware and limits, asked for at start
         self.channels = []  # [(name, 16-byte key)] by slot, as last read
@@ -177,16 +179,27 @@ class RadioControl:
             "telemetry": {part: info.get(f"telemetry_mode_{part}") for part in SHARING},
             "model": self.device.get("model"), "firmware": " ".join(
                 str(self.device[k]) for k in ("ver", "fw_build") if self.device.get(k)) or None,
-            "channels": [{"slot": slot, "name": name or f"slot {slot}", "public": key == PUBLIC_SECRET,
-                          "alert": self._is_alert(key)}
+            "channels": [self._channel_row(slot, name, key)
                          for slot, (name, key) in enumerate(self.channels) if name or any(key)],
             "max_channels": len(self.channels) or None,
             "pending": sorted(heard, key=lambda c: -(c["heard"] or 0)),
             "logged_in": {key[:12]: role for key, role in self.logged_in.items()},
         }
 
+    def _channel_row(self, slot, name, key):
+        """A channel for the page. A private one's key comes with it, for
+        whoever should join; a hashtag channel's key is its name."""
+        private = key != PUBLIC_SECRET and key != hashtag_secret(name)
+        return {"slot": slot, "id": f"ch{slot}", "name": name or f"slot {slot}", "public": key == PUBLIC_SECRET,
+                "alert": self._is_alert(key), "team": self._team_of(key), "private": private,
+                "key": key.hex() if private else None}
+
     def _is_alert(self, key):
         return self.alert_channel is not None and key == self.alert_channel.secret
+
+    def _team_of(self, key):
+        """The name of the team whose channel has this key, or None."""
+        return next((team.name for team in self.teams if team.channel.secret == key), None)
 
     # --- the page's requests
 
@@ -659,6 +672,8 @@ class RadioControl:
             raise ValueError("Public stays: every radio needs it to hear the mesh's open channel.")
         if self._is_alert(key):
             raise ValueError("That's where the alerts go; change [alerts] channel first.")
+        if self._team_of(key):
+            raise ValueError("That's a team channel; take it out of [[teams]] in config.toml first.")
 
         async def work():
             await ask(self.mc.commands.set_channel(slot, "", bytes(16)), "remove the channel")

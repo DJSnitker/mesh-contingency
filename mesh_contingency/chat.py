@@ -25,6 +25,7 @@ from meshcore import EventType
 
 from .alerts import message_limit
 from .contacts import NODE_TYPES, TYPE_NAMES
+from .team import record_team
 
 MESSAGEABLE = {NODE_TYPES["chat"], NODE_TYPES["room"]}  # a room server takes posts from who logged in
 
@@ -34,11 +35,23 @@ HEX = set("0123456789abcdef")
 FAVORITE = 0x01  # the favorite bit of a contact's flags
 
 
+def position(contact):
+    """(lat, lon) a contact's adverts give, or (None, None): 0, 0 is what a
+    radio sends when it doesn't share where it is."""
+    lat, lon = contact.get("adv_lat"), contact.get("adv_lon")
+    if not isinstance(lat, (int, float)) or not isinstance(lon, (int, float)) or (lat, lon) == (0, 0):
+        return None, None
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        return None, None
+    return round(lat, 6), round(lon, 6)
+
+
 class ConsoleChat:
-    def __init__(self, mc, link, conversations):
+    def __init__(self, mc, link, conversations, team_log=None):
         self.mc = mc
         self.link = link
         self.conversations = conversations
+        self.team_log = team_log  # records what's posted on the team channels
         self._contacts_asked = time.monotonic()  # the bot asked for them when it connected
 
     # --- what the page is shown
@@ -66,7 +79,9 @@ class ConsoleChat:
     def contacts(self):
         """The radio's contacts, most recently heard first: {"id", "key",
         "name", "type", "heard" (the time of its last advert, or None), "hops"
-        (None if unknown), "can_message", "favorite"}."""
+        (None if unknown), "can_message", "favorite", "lat", "lon"}; lat and
+        lon are where its adverts say it is, from the radio, or None if they
+        don't say."""
         rows = []
         for contact in self.mc.contacts.values():
             key = contact.get("public_key", "").lower()
@@ -76,7 +91,8 @@ class ConsoleChat:
                          "type": TYPE_NAMES.get(contact.get("type"), ""),
                          "heard": contact.get("last_advert") or None, "hops": hops if hops >= 0 else None,
                          "can_message": contact.get("type") in MESSAGEABLE,
-                         "favorite": bool(contact.get("flags", 0) & FAVORITE)})
+                         "favorite": bool(contact.get("flags", 0) & FAVORITE),
+                         **dict(zip(("lat", "lon"), position(contact), strict=True))})
         return sorted(rows, key=lambda row: (-(row["heard"] or 0), row["name"].lower()))
 
     # --- sending
@@ -112,6 +128,8 @@ class ConsoleChat:
         except Exception:
             failed = True
         entry["status"] = "failed" if failed else "sent"
+        if self.team_log is not None:
+            record_team(self.team_log.sent, slot, text, not failed)
         print(f"  (message to {name} {'not sent: the radio refused it' if failed else 'sent'})", flush=True)
 
     def find(self, to):

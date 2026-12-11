@@ -3,7 +3,7 @@
    they're installed and fall back to the system's otherwise. */
 :root {
   --ink: #0d1117; --ink-2: #151b23; --ink-3: #1d2530;
-  --orange: #ff5f1f; --on-orange: #1a0b03; --sky: #38bdf8;
+  --orange: #ff5f1f; --on-orange: #1a0b03; --sky: #38bdf8; --green: #22c55e;
   --text: #f2f5f8; --muted: #9aa6b4; --line: rgb(242 245 248 / 9%); --hover: rgb(255 255 255 / 4%);
   --pick: rgb(255 95 31 / 12%); --bad: #f97066;
   --display: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
@@ -87,6 +87,21 @@ body { background: var(--ink); color: var(--text); font: 15px/1.45 var(--body); 
 .list h2 { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .16em; color: var(--orange);
   margin: 14px 16px 4px; }
 .list h2 .count { color: var(--muted); font-weight: 400; letter-spacing: 0; }
+/* Which check-ins the map and the list show */
+.map-filters { margin: 12px 16px 0; min-width: 0; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+.map-filters summary { cursor: pointer; list-style: none; font-size: 11px; font-weight: 600; text-transform: uppercase;
+  letter-spacing: .16em; color: var(--muted); padding: 2px 0; }
+.map-filters summary::-webkit-details-marker { display: none; }
+.map-filters summary::before { content: "▸"; display: inline-block; width: 1.2em; letter-spacing: 0; }
+.map-filters[open] summary::before { content: "▾"; }
+.map-filters summary:hover { color: var(--text); }
+.map-filters summary .count { font-weight: 400; letter-spacing: 0; text-transform: none; }
+.map-filter-boxes { margin: 6px 0 0; padding: 0 0 0 1.2em; border: 0; min-width: 0; }
+#map-filter-boxes { display: flex; flex-direction: column; gap: 6px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.map-filter-boxes label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+.map-filter-boxes input { margin: 0; accent-color: var(--box, var(--orange)); width: 15px; height: 15px; }
+.map-filter-boxes .swatch { width: 9px; height: 9px; border-radius: 50%; background: var(--box, var(--orange)); }
 .filters { padding: 12px 16px 2px; display: flex; flex-direction: column; gap: 6px; }
 .search, .sorting select { font: inherit; font-size: 13px; color: inherit; background: var(--ink);
   border: 1px solid var(--line); border-radius: 10px; }
@@ -146,7 +161,25 @@ body { background: var(--ink); color: var(--text); font: 15px/1.45 var(--body); 
 .menu-item:disabled { opacity: .6; cursor: default; }
 .menu-items hr { border: 0; border-top: 1px solid var(--line); margin: 6px 4px; width: auto; }
 .menu-note { margin: 4px 10px 6px; font-size: 12px; color: var(--muted); }
+.menu-note.bad { color: var(--bad); }
+.menu-note.bad:empty { display: none; }
+.menu-key { margin: 2px 10px 6px; font-family: var(--mono); font-size: 12px; word-break: break-all;
+  user-select: all; color: var(--text); }
+
+/* Adding a channel, from the Channels tab */
+.pane-tools { display: flex; justify-content: flex-end; padding: 8px 12px 0; }
+.pane-form { margin: 8px 12px; padding: 12px; background: var(--ink-2); border: 1px solid var(--line);
+  border-radius: 12px; }
+.pane-form label, .radio-form.pane-form input[name=name], .radio-form.pane-form input[name=key] { width: 100%;
+  box-sizing: border-box; }
+.pane-form .fine { margin: 0; color: var(--muted); font-size: 12px; }
+.form-buttons { display: flex; gap: 8px; }
+
 .menu-login { display: flex; flex-direction: column; gap: 6px; padding: 4px; }
+.menu-login textarea { resize: vertical; min-height: 54px; }
+.menu-login select, .menu-login textarea { padding: 7px 10px; font: inherit; font-size: 13px; color: inherit; background: var(--ink);
+  border: 1px solid var(--line); border-radius: 8px; }
+.menu-login label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
 .menu-login input { padding: 7px 10px; font: inherit; font-size: 13px; color: inherit; background: var(--ink);
   border: 1px solid var(--line); border-radius: 8px; }
 
@@ -188,9 +221,6 @@ body { background: var(--ink); color: var(--text); font: 15px/1.45 var(--body); 
 .rows .none { color: var(--muted); font-size: 13px; }
 .action.always { margin-left: auto; }
 /* The map and the check-ins */
-.pane-note { margin: 10px 16px; color: var(--muted); font-size: 12px; }
-.pane-note code { font-family: var(--mono); color: var(--text); }
-.pane-note strong { color: var(--text); white-space: nowrap; }
 .phone-only { display: none; }
 .checkins { list-style: none; margin: 0; padding: 0; }
 .checkin { display: flex; align-items: center; gap: 4px; padding-right: 12px; border-left: 2px solid transparent; }
@@ -211,6 +241,28 @@ body { background: var(--ink); color: var(--text); font: 15px/1.45 var(--body); 
 .map { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none;
   user-select: none; -webkit-user-select: none; }
 .map.dragging { cursor: grabbing; }
+/* A direct message to a check-in, over its pin */
+.map-dm { position: absolute; z-index: 4; width: 300px; max-width: calc(100% - 16px); padding: 12px;
+  display: flex; flex-direction: column; gap: 8px; background: var(--ink-2); border: 1px solid var(--line);
+  border-radius: 12px; box-shadow: 0 18px 40px -12px rgb(0 0 0 / 70%); transform: translate(-50%, calc(-100% - 16px)); }
+.map-dm-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.map-dm strong { font-size: 15px; }
+.map-dm-person { font-size: 13px; color: var(--text); }
+.map-dm-about { font-size: 12px; color: var(--muted); white-space: pre-line; overflow-wrap: anywhere;
+  max-height: 7.5em; overflow-y: auto; }
+.map-dm-person:empty, .map-dm-about:empty { display: none; }
+.map-dm-row { display: flex; align-items: center; gap: 8px; }
+.map-dm-row input { flex: 1; min-width: 0; padding: 8px 10px; font: inherit; font-size: 14px; color: inherit;
+  background: var(--ink); border: 1px solid var(--line); border-radius: 8px; }
+.map-dm-row input:focus { outline: 2px solid var(--sky); outline-offset: -1px; }
+.map-dm-note { margin: 0; color: var(--muted); font-size: 12px; }
+.map-dm-note:empty { display: none; }
+.map-dm-note.bad { color: var(--bad); }
+.map-dm button { border: 1px solid var(--line); border-radius: 8px; padding: 6px 14px; font: inherit; font-size: 13px;
+  background: rgb(255 255 255 / 3%); color: var(--text); cursor: pointer; }
+.map-dm button[type=submit] { background: var(--orange); border-color: var(--orange); color: var(--on-orange);
+  font-weight: 600; }
+.map-dm button:disabled { opacity: .6; cursor: default; }
 .map text { paint-order: stroke; stroke: #0a0e13; stroke-width: .28em; stroke-linejoin: round; }
 .map .county { fill: rgb(56 189 248 / 4%); stroke: rgb(56 189 248 / 45%); stroke-width: 1.2;
   vector-effect: non-scaling-stroke; stroke-linejoin: round; }
@@ -229,11 +281,35 @@ body { background: var(--ink); color: var(--text); font: 15px/1.45 var(--body); 
 .map .town circle { fill: var(--text); }
 .map .town text { fill: var(--muted); font-family: var(--body); }
 .map .town.off { display: none; }
+.map .repeater path { fill: var(--sky); fill-opacity: .85; stroke: var(--ink); stroke-width: 1.2; }
+.map .repeater { cursor: pointer; }
+.map .hit { fill: transparent; pointer-events: all; } /* a bigger, unseen target round each triangle */
+.map .repeater.grouped { display: none; }
+.map .repeater-group { cursor: pointer; }
+.map .repeater-group path { fill: var(--sky); stroke: var(--ink); stroke-width: 1.2; }
+.map .repeater-group.open path { stroke: var(--text); }
+.map .repeater-group text { fill: var(--sky); font-family: var(--body); font-size: 10.5px; font-weight: 700;
+  paint-order: stroke; stroke: var(--ink); stroke-width: 3px; }
+/* The repeaters under one triangle, listed when it's clicked */
+.repeater-list { position: absolute; z-index: 4; min-width: 200px; max-width: min(320px, calc(100% - 16px));
+  max-height: 260px; overflow-y: auto; padding: 10px 12px; background: var(--ink-2); border: 1px solid var(--line);
+  border-radius: 12px; box-shadow: 0 18px 40px -12px rgb(0 0 0 / 70%); transform: translate(-50%, calc(-100% - 14px)); }
+.repeater-list strong { display: block; font-size: 12px; color: var(--muted); font-weight: 600; margin-bottom: 6px; }
+.repeater-list ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.repeater-list button { width: 100%; text-align: left; border: 0; background: none; color: var(--text); font: inherit;
+  font-size: 13px; padding: 5px 6px; border-radius: 6px; cursor: pointer; }
+.repeater-list button:hover { background: var(--hover); }
+.repeater-list button.current { background: var(--pick); font-weight: 600; }
+.repeater-list .sub { display: block; font-size: 11.5px; color: var(--muted); }
+.map .repeater.open path { fill-opacity: 1; stroke: var(--text); }
 .map .mark { cursor: pointer; }
-.map .mark .dot { fill: var(--orange); stroke: var(--ink); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
-.map .mark .ring { fill: rgb(255 95 31 / 18%); stroke: none; }
+.map .mark .dot { fill: var(--pin, var(--orange)); stroke: var(--ink); stroke-width: 1.5;
+  vector-effect: non-scaling-stroke; }
+.map .mark .ring { fill: var(--pin, var(--orange)); fill-opacity: .2; stroke: none; }
+.map .mark .leader { stroke: var(--pin, var(--orange)); stroke-opacity: .6; stroke-width: 1.5;
+  vector-effect: non-scaling-stroke; }
 .map .mark text { fill: var(--text); font-family: var(--body); font-weight: 600; }
-.map .mark.picked .ring { fill: rgb(56 189 248 / 30%); stroke: var(--sky); stroke-width: 1.5;
+.map .mark.picked .ring { fill: var(--sky); fill-opacity: .3; stroke: var(--sky); stroke-width: 1.5;
   vector-effect: non-scaling-stroke; }
 .map-note { position: absolute; left: 16px; right: 16px; bottom: 16px; margin: 0; padding: 10px 14px;
   background: var(--ink-2); border: 1px solid var(--line); border-radius: 10px; color: var(--muted);

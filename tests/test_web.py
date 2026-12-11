@@ -111,7 +111,9 @@ class SendTest(unittest.TestCase):
         self.radio_calls = []
         self.cleared = []
         self.server = ConsoleServer(8737, lambda: {}, key=KEY, send=send, favorite=favorite, command=command,
-                                    radio=radio, clear_checkin=clear_checkin)
+                                    radio=radio, clear_checkin=clear_checkin,
+                                    person=lambda *details: self.people.append(details) or self.why)
+        self.people = []
 
     def post(self, body=b'{"to": "ch0", "text": "hi"}', path="/api/send", cookie=KEY,
              kind="application/json", origin="http://127.0.0.1:8737", site="same-origin"):
@@ -223,6 +225,17 @@ class SendTest(unittest.TestCase):
         status, answer = self.post(b'{"id": "nDana"}', path="/api/checkins/clear")
         self.assertEqual((status, json.loads(answer)), (400, {"error": "That check-in was already cleared."}))
         self.assertEqual(self.cleared, ["kd0d0d0d0d0d0", "nDana"])
+
+    def test_a_contacts_details(self):
+        body = b'{"to": "dmd0d0d0d0d0d0", "first": "Dana", "last": "Reyes", "note": "Shelter lead"}'
+        self.assertEqual(self.post(body, path="/api/person")[0], 202)
+        self.assertEqual(self.post(b'{"to": "dmd0d0d0d0d0d0"}', path="/api/person")[0], 202)  # all cleared
+        self.assertEqual(self.people, [("dmd0d0d0d0d0d0", "Dana", "Reyes", "Shelter lead"),
+                                       ("dmd0d0d0d0d0d0", "", "", "")])
+        for body in (b'{"first": "Dana"}', b'{"to": "dm1", "note": 2}'):
+            with self.subTest(body=body):
+                self.assertEqual(self.post(body, path="/api/person")[0], 400)
+        self.assertEqual(self.post(b'{"to": "dmd0d0d0d0d0d0"}', path="/api/person", site="cross-site")[0], 403)
 
     def test_the_map(self):
         def get(server, cookie=KEY):

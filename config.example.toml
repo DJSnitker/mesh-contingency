@@ -53,6 +53,26 @@ port = 8737          # on 127.0.0.1 only
 [checkins]
 # channel = "#contingency-comm"
 
+# Team channels: private channels for contingency teams to coordinate
+# relief, one [[teams]] for each. Only radios with a channel's key hear it.
+# The bot joins each at startup (adding it to a free slot if it isn't on the
+# radio), and the console won't remove them. To start one, add a channel in
+# the console's Channels tab (New or join…) with no key, and copy its key
+# from Actions. Everything said on them is recorded in
+# data/team_<date-time>.txt, next to this file, a new file past 1 MB; a
+# restart loses none of it. They take check-ins too, like [checkins], each
+# team's shown in its color on the console's map: green, yellow, blue, red,
+# purple, pink, cyan, white, lime, teal, or "#rrggbb". Leave them out for none.
+# [[teams]]
+# channel = "team-comm"
+# key = "<32 hex digits>"
+# color = "green"
+#
+# [[teams]]
+# channel = "team-comm-2"
+# key = "<32 hex digits>"
+# color = "yellow"
+
 # Who may use each command: "admin" (the radios above), "public" (anyone who
 # can message the node) or "disabled".
 [commands]

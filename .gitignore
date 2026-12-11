@@ -16,6 +16,10 @@ watch.json
 backup.json
 history.json
 checkins.json
+# Who is behind each radio: names and teams.
+people.json
+# The team channel's record: everything said on it.
+data/
 # The console's map of the counties, from the Census Bureau.
 basemap.json
 *.json.tmp

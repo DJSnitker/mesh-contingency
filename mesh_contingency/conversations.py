@@ -10,7 +10,9 @@ them as it sends them, with how the sending went ("sending", "sent",
 "delivered", "not delivered", or "failed").
 
 Kept in memory only, the newest KEEP of each conversation: a restart forgets
-them, and nothing of anyone's messages is written to disk or the log.
+them, and nothing of anyone's messages is written to disk or the log. The
+one exception is the [team] channel, which team.TeamLog records; at startup
+its conversation is filled back in from that record (restore).
 """
 
 import time
@@ -68,6 +70,14 @@ class Conversations:
             return
         sender, text = split_sender(payload.get("text", ""))
         self._channel(slot).append(self._entry(sender, text, False, when, payload))
+
+    def restore(self, slot, entries):
+        """Put back a channel's messages, as TeamLog.recent gives them, ahead
+        of any heard since."""
+        convo = self._channel(slot)
+        kept = list(convo)
+        convo.clear()
+        convo.extend([*entries, *kept])
 
     def channel_sent(self, slot, text, when=None, status="sent"):
         """Add a message this node posted to a channel slot; returns it, so

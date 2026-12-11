@@ -40,8 +40,11 @@ from .console import (
 )
 from .contacts import add_admins
 from .conversations import ROOM_POST, Conversations, split_sender
+from .people import PEOPLE_FILE, People
 from .radio_control import RadioControl
 from .state import State, duration
+from .team import DATA_DIR as TEAM_DATA_DIR
+from .team import TeamLog, load_teams, record_team
 from .web import load_console
 from .web.server import ConsoleServer
 
@@ -128,6 +131,7 @@ async def _main():
     registry = load_commands(config)
     console_settings = load_console(config)
     checkin_setting = load_checkins(config)
+    teams = load_teams(config)
     for warning in [retired_settings(config), channel_settings(config), *admin_warnings]:
         if warning:
             print(f"Warning: {warning}")
@@ -183,6 +187,7 @@ async def _main():
         print(f"Warning: {str(e)[0].upper()}{str(e)[1:]}. No alerts can be posted.")
     except Exception as e:  # the radio didn't answer
         print(f"Warning: couldn't read the radio's channels ({e or type(e).__name__}).")
+    team_log = await record_team_channels(mc, teams, state, conversations)
 
     # Setup that needs the radio, for commands that have any.
     for command in commands.values():
@@ -233,20 +238,32 @@ async def _main():
         checkins = Checkins(state.store(CHECKINS_FILE), lambda: mc.contacts, basemap.near)
         checkin_channel = await open_checkin_channel(mc, checkins, checkin_setting)
         await name_channels(mc, conversations)
-        listen_for_console(mc, conversations, link, checkin_channel)
+        team_checkins = [CheckinChannel(checkins, channel, slot, team=channel.name)
+                         for slot, channel in (team_log.channels.items() if team_log else ())]
+        for place in team_checkins:
+            print(f"Team check-ins on the {place.channel} channel too.")
+        listen_for_console(mc, conversations, link, checkin_channel, team_checkins, team_log)
+        people = People(state.store(PEOPLE_FILE))
         tasks.append(asyncio.create_task(basemap.run()))
-        chat = ConsoleChat(mc, link, conversations)
+        chat = ConsoleChat(mc, link, conversations, team_log)
         actions = ConsoleActions(commands, link)
-        radio = RadioControl(mc, chat, actions, conversations, channel, admins)
+        radio = RadioControl(mc, chat, actions, conversations, channel, admins, teams)
         await radio.start()
         console = ConsoleServer(console_settings.port, lambda: {**chat.snapshot(), "actions": actions.snapshot(),
                                                                 "radio": radio.snapshot(),
                                                                 "checkins": checkins.snapshot(),
                                                                 "checkin_channel": checkin_channel and str(
                                                                     checkin_channel.channel),
+                                                                "teams": [{"name": team.name, "color": team.color,
+                                                                           "checkins": any(
+                                                                               p.channel == team.channel
+                                                                               for p in team_checkins)}
+                                                                          for team in teams],
+                                                                "people": people.snapshot(),
                                                                 "map": basemap.status()},
                                 state.data_dir, send=chat.send, favorite=chat.favorite, command=actions.run,
-                                radio=radio.do, clear_checkin=checkins.clear, basemap=lambda: basemap.body)
+                                radio=radio.do, clear_checkin=checkins.clear, basemap=lambda: basemap.body,
+                                person=people.set)
         try:
             await console.start()
         except OSError as e:
@@ -347,6 +364,57 @@ async def name_channels(mc, conversations):
                                    if name or any(key)}
 
 
+async def join_team(mc, channel):
+    """Join a team channel, adding it to the radio if it isn't there; its
+    slot, or None."""
+    try:
+        slot = await channel_slot(mc, channel)
+    except NoChannel as e:
+        print(f"Warning: {str(e)[0].upper()}{str(e)[1:]}. Not on the {channel} team channel.")
+        return None
+    except Exception as e:  # the radio didn't answer
+        print(f"Warning: couldn't join the {channel} team channel ({e or type(e).__name__}).")
+        return None
+    print(f"Team channel {channel} (slot {slot}).")
+    return slot
+
+
+async def record_team_channels(mc, teams, state, conversations=None):
+    """Join the [[teams]] channels and record what's said on them
+    (team.TeamLog), filling their conversations in the console back in from
+    the record; the TeamLog, or None if there's none. Call before the
+    radio's messages are fetched, so the ones it kept while the bot was down
+    are recorded too."""
+    channels = {}
+    for team in teams:
+        slot = await join_team(mc, team.channel)
+        if slot is not None:
+            channels[slot] = team.channel
+    if not channels or state.data_dir is None:
+        return None
+    node_name = mc.self_info.get("name") or "this node"
+    try:
+        team_log = TeamLog(state.data_dir / TEAM_DATA_DIR, channels, node_name)
+        restored = {slot: team_log.recent(slot, conversations.keep) if conversations is not None else []
+                    for slot in channels}
+    except OSError as e:
+        print(f"Warning: can't record the team channels ({e.strerror or e}).")
+        return None
+    for slot, entries in restored.items():
+        if entries:
+            conversations.restore(slot, entries)
+    count = sum(map(len, restored.values()))
+    where = team_log.path.relative_to(state.data_dir) if team_log.path else f"{TEAM_DATA_DIR}/"
+    print(f"Recording the team channels in {where}" + (f"; {count} message(s) put back in the console."
+                                                          if count else "."))
+
+    async def on_channel(event):
+        record_team(team_log.heard, event.payload or {})
+
+    mc.subscribe(EventType.CHANNEL_MSG_RECV, on_channel)
+    return team_log
+
+
 async def open_checkin_channel(mc, checkins, channel):
     """The CheckinChannel for the [checkins] channel, adding a hashtag
     channel to the radio if it isn't there; None (and why, printed) if
@@ -366,22 +434,35 @@ async def open_checkin_channel(mc, checkins, channel):
     return CheckinChannel(checkins, channel, slot)
 
 
-def listen_for_console(mc, conversations, link, checkin_channel=None):
+def listen_for_console(mc, conversations, link, checkin_channel=None, team_checkins=(), team_log=None):
     """Keep the channel messages and the direct messages the radio receives
-    in conversations, and check radios in and out on checkin_channel,
-    answering there. Call before link.listen, so a message is kept before
-    its reply."""
+    in conversations, and check radios in and out on checkin_channel and
+    team_checkins (the team channels'), answering there; an answer on a
+    team channel goes in team_log too. Call before link.listen, so a message
+    is kept before its reply."""
+    places = [c for c in (checkin_channel, *team_checkins) if c is not None]
+
+    async def answer(slot, reply):
+        ok = False
+        try:
+            await post(mc, slot, [reply], conversations)
+            ok = True
+        finally:
+            if team_log is not None:
+                record_team(team_log.sent, slot, reply, ok)
+
     async def on_channel(event):
         payload = event.payload or {}
         conversations.channel_heard(payload)
         slot = payload.get("channel_idx")
         if slot not in conversations.channel_names:
             link.in_background(name_channels(mc, conversations))  # a channel added since startup
-        if checkin_channel is not None:
-            sender, text = split_sender(payload.get("text", ""))
-            reply = checkin_channel.heard(slot, sender, text)
-            if reply:
-                link.in_background(post(mc, slot, [reply], conversations))
+        for place in places:
+            if place.slot == slot:
+                sender, text = split_sender(payload.get("text", ""))
+                reply = place.heard(slot, sender, text)
+                if reply:
+                    link.in_background(answer(slot, reply))
 
     async def on_direct(event):
         payload = event.payload or {}

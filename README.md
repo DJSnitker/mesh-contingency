@@ -346,16 +346,30 @@ every few seconds and marks conversations with new messages.
   and out by posting `checkout`; the node answers on the channel,
   `@[Dana] checked in` (a radio's check-ins at most every 5 minutes) or
   `@[Dana] checked out`. A position anywhere else, a direct message or
-  another channel, isn't a check-in. The Map tab lists each radio's latest check-in, newest first, and shows
+  another channel, isn't a check-in. The Map tab lists each radio's latest check-in on each channel, newest first, and shows
   them on a map of the counties in `[alerts] counties`: their outlines,
   towns, and highways, and their streets and county roads as you zoom in.
   Each check-in also says where it is in words, from the map's named roads:
   `S 14th St & Sayles Blvd`, `Co Rd 150, 0.6 mi N of FM 89`, or
   `0.4 mi W of US Hwy 83 & FM 707` when it's off the road. That's worked out
   on the node's computer, so it needs no network, and is never logged. Pick
-  one to find it on the map; drag to move, scroll or pinch to zoom.
+  one to find it on the map; drag to move, scroll or pinch to zoom, and
+  click (or tap) a county to zoom to it; Fit shows them all again.
   Check-ins are kept in `checkins.json` across restarts until the radio
-  checks out or you clear it. The log says who checked in, never where.
+  checks out there or you clear it. A radio checked in on two channels (two
+  teams, say) has two pins; pins at the same spot are stacked so each one
+  shows, joined to the spot by a line. Boxes above the list choose what the
+  map and the list show: All, the `[checkins]` channel's check-ins, and each
+  team's, and Repeaters; the browser remembers the choice. The map also shows
+  the repeaters the radio knows the position of, from their own adverts, as
+  small blue triangles under the pins. Repeaters close enough that their
+  triangles would overlap share one triangle with a count. Click a triangle
+  for a list of its repeaters (just the one, for a lone triangle), with when
+  each was last heard; click it again, or elsewhere, to close it. Pick one
+  from the list to zoom in until it stands on its own (repeaters on the same
+  tower never do, so the map stops at street level), and its list opens
+  again there. A repeater whose adverts don't say where it
+  is isn't shown; nothing is looked up anywhere else. The log says who checked in, never where.
 
   ```toml
   [checkins]
@@ -363,6 +377,57 @@ every few seconds and marks conversations with new messages.
   ```
 
   Without it there are no check-ins, though the map is still shown.
+- **Channels.** The Channels tab's **New or join…** adds a channel to the
+  radio: a hashtag channel by its name, or a private one, which only radios
+  with its key hear. Leave the key empty to start one (the radio gets a new
+  key), or paste the key you were given to join. A channel's **Actions** say
+  what kind it is, show a private channel's key to copy and pass on, and
+  remove it from the radio (not Public, the alert channel or a team
+  channel).
+- **Team channels.** Private channels for contingency teams to coordinate
+  relief, one `[[teams]]` each, with its color on the map; the bot joins
+  each at startup, adding it to a free slot if it isn't on the radio. The
+  log never has their keys.
+
+  ```toml
+  [[teams]]
+  channel = "team-comm"
+  key = "<32 hex digits>"  # from the channel's Actions in the console, or whoever started it
+  color = "green"          # green, yellow, blue, red, purple, pink, cyan, white, lime, teal, or "#rrggbb"
+
+  [[teams]]
+  channel = "team-comm-2"
+  key = "<32 hex digits>"
+  color = "yellow"
+  ```
+
+  Everything said on them is recorded, so a restart loses none of it: each
+  message heard and each one the node posts, one line per message with when,
+  from, to (the channel), sent or failed, the sender's clock, hops, SNR and
+  the message, tab-separated, in `data/team_<date-time>.txt` next to
+  config.toml (readable only by you), every team channel in the same files.
+  Each line is on disk before anything else is done with it, and a new file
+  is started before one passes 1 MB. After a restart each channel's
+  conversation in the console is filled back in from the record, and the
+  messages the radio kept while the bot was down come in after it and are
+  recorded too.
+  Team channels take check-ins too, the same way as the `[checkins]`
+  channel: a post of a position checks a radio in, `checkout` checks it
+  out, and the node answers there (and records its answer). A team's
+  check-ins are in its color on the map and in the list, and so is its
+  name in the Channels tab.
+- **Who's who.** A contact's **Actions** have its first name, last name and
+  a note (free text: a role, a phone number, where they're stationed), kept
+  on this computer in `people.json` (readable only by you), never sent
+  anywhere. The name shows beside the radio's in Contacts, the chat, the
+  check-ins and the map; the note shows when you point at the chat's
+  details, and Contacts' search finds names and notes.
+- **Message someone from the map.** Click a check-in's pin and a box opens
+  over it: type a direct message (up to the usual length) and Send, or
+  Close (Esc). It stays open to show how the message went (sent,
+  delivered, not delivered); the conversation is under Contacts too. A
+  radio that isn't a contact on the radio can't be messaged, and the box
+  says so.
 - **The map works offline.** It's made once, from the Census Bureau's
   TIGERweb, the first time the bot starts with a network, and kept in
   `basemap.json` (a few MB; about a minute to make for 20 counties); it's
@@ -433,7 +498,7 @@ systemctl --user disable --now mesh-contingency
 rm ~/.config/systemd/user/mesh-contingency.service
 rm -f ~/.local/bin/mesh{up,down,log,-contingency-console}
 systemctl --user daemon-reload
-rm -rf ~/mesh-contingency          # keep a copy of config.toml first if you want it
+rm -rf ~/mesh-contingency          # keep a copy of config.toml and data/ (the team record) first if you want them
 ```
 
 The radio keeps its own settings. If an older version put it in manual-add

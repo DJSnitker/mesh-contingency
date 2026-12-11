@@ -3,13 +3,16 @@
 A [checkins] channel in config.toml, e.g. "#contingency-comms", is the
 check-in channel. A post there with a position in it, "32.35008, -99.77465"
 as many radios send, checks that radio in; a post of "checkout" checks it
-out. The node answers on the channel, "@[Dana] checked in", so the radio
-knows it was heard. Positions anywhere else, a direct message to the node or
-another channel, aren't check-ins.
+out of that channel. The node answers on the channel, "@[Dana] checked in", so the radio
+knows it was heard. The [[teams]] channels (see team.py) take check-ins the
+same way; those are marked with the team, and the console's map shows them
+in its color. Positions anywhere else, a direct message to the node or another
+channel, aren't check-ins.
 
-The latest from each radio is kept in checkins.json, next to config.toml,
-across restarts, until it checks out or someone at the console clears it;
-the console shows them on its map. Each also says where it is in words, from
+The latest from each radio on each channel is kept in checkins.json, next
+to config.toml, across restarts, until it checks out there or someone at the
+console clears it; the console shows each on its map, so a radio checked in
+with two teams has two pins. Each also says where it is in words, from
 the map's roads (see streets.py): "S 14th St & Sayles Blvd". That's worked
 out on this computer, with no network, once the map is ready.
 
@@ -73,10 +76,12 @@ def parse_position(text):
 
 
 class Checkins:
-    """The latest check-in of each radio, kept in a state.Store:
-    {"radios": {id: {"name", "key", "lat", "lon", "time", "via", "near"}}},
-    id being "k<key prefix>" or "n<name>"; "via" is the channel, and "near"
-    is left out until the map can say."""
+    """The latest check-in of each radio on each channel, kept in a
+    state.Store: a radio checked in on two teams' channels has two.
+    {"radios": {id: {"name", "key", "lat", "lon", "time", "via", "near", "team"}}},
+    id being "k<key prefix>/<channel>" or "n<name>/<channel>"; "via" is the
+    channel, "near" is left out until the map can say, and "team" is there
+    only for a check-in on a team channel: its name."""
 
     def __init__(self, store, contacts=None, locate=None):
         self.store = store
@@ -84,6 +89,14 @@ class Checkins:
         self.locate = locate or (lambda lat, lon: None)  # where a position is in words; None until it can say
         if not isinstance(self.store.data.get("radios"), dict):
             self.store.data["radios"] = {}
+        # Before, one check-in per radio, id "k<key prefix>" or "n<name>": give each its channel.
+        old = [radio_id for radio_id, radio in self.radios.items()
+               if "/" not in radio_id and isinstance(radio, dict) and radio.get("via")]
+        for radio_id in old:
+            radio = self.radios.pop(radio_id)
+            self.radios.setdefault(f"{radio_id}/{radio['via']}", radio)
+        if old:
+            self.store.save()
 
     @property
     def radios(self):
@@ -96,32 +109,36 @@ class Checkins:
             return None
         return same_name[0].get("public_key", "").lower()[:KEY_PREFIX] or None
 
-    def checkin(self, name, text, via, when=None):
-        """A post from name (the name it gave) on the channel via. True if
-        it had a position, and checked the radio in."""
+    def checkin(self, name, text, via, when=None, team=None):
+        """A post from name (the name it gave) on the channel via; team is
+        the team's name if it's a team channel. True if it had a position,
+        and checked the radio in."""
         position = parse_position(text)
         if not name or position is None:
             return False
         prefix = self._prefix(name)
         if prefix:
-            self.radios.pop(f"n{name}", None)  # heard by name before
-        radio = self.radios[f"k{prefix}" if prefix else f"n{name}"] = {
+            self.radios.pop(f"n{name}/{via}", None)  # heard by name before
+        radio = self.radios[f"k{prefix}/{via}" if prefix else f"n{name}/{via}"] = {
             "name": name, "key": prefix, "lat": position[0], "lon": position[1],
             "time": time.time() if when is None else when, "via": via}
+        if team:
+            radio["team"] = team
         self._place(radio)
         self.store.save()
         print(f"[check-in] {f'{prefix} ' if prefix else ''}{name} on {via}", flush=True)
         return True
 
-    def checkout(self, name):
-        """Forget the check-in of the radio posting as name, by its key or
-        its name. True if there was one."""
+    def checkout(self, name, via):
+        """Forget the check-in on the channel via of the radio posting as
+        name, by its key or its name; its check-ins on other channels stay.
+        True if there was one."""
         prefix = self._prefix(name)
-        gone = [self.radios.pop(radio_id) for radio_id in ([f"k{prefix}"] if prefix else []) + [f"n{name}"]
-                if radio_id in self.radios]
+        ids = ([f"k{prefix}/{via}"] if prefix else []) + [f"n{name}/{via}"]
+        gone = [self.radios.pop(radio_id) for radio_id in ids if radio_id in self.radios]
         if gone:
             self.store.save()
-            print(f"[check-in] {f'{prefix} ' if prefix else ''}{name} checked out", flush=True)
+            print(f"[check-in] {f'{prefix} ' if prefix else ''}{name} checked out of {via}", flush=True)
         return bool(gone)
 
     def _place(self, radio):
@@ -141,7 +158,7 @@ class Checkins:
         return sorted(rows, key=lambda row: -row["time"])
 
     def clear(self, radio_id):
-        """Forget one radio's check-in. Returns None, or why not."""
+        """Forget one check-in. Returns None, or why not."""
         radio = self.radios.pop(radio_id, None)
         if radio is None:
             return "That check-in was already cleared."
@@ -153,13 +170,15 @@ class Checkins:
 class CheckinChannel:
     """The check-in channel: its posts check radios in and out, and each is
     answered there, "@[Dana] checked in", a radio's check-ins at most once
-    per REPLY_EVERY."""
+    per REPLY_EVERY. team: the team's name, if it's a team channel, whose
+    check-ins are marked with it."""
 
-    def __init__(self, checkins, channel, slot, clock=time.monotonic):
+    def __init__(self, checkins, channel, slot, clock=time.monotonic, team=None):
         self.checkins = checkins
         self.channel = channel  # an alerts.Channel
         self.slot = slot  # its slot on the radio
         self.clock = clock
+        self.team = team
         self._answered = {}  # name -> clock() of the last "checked in"
 
     def heard(self, slot, name, text, when=None):
@@ -169,8 +188,9 @@ class CheckinChannel:
             return None
         if CHECKOUT.fullmatch(text or ""):
             self._answered.pop(name, None)
-            return f"@[{name}] {'checked out' if self.checkins.checkout(name) else 'you were not checked in'}"
-        if not self.checkins.checkin(name, text, self.channel.name, when):
+            done = self.checkins.checkout(name, self.channel.name)
+            return f"@[{name}] {'checked out' if done else 'you were not checked in'}"
+        if not self.checkins.checkin(name, text, self.channel.name, when, team=self.team):
             return None
         now = self.clock()
         if now - self._answered.get(name, -REPLY_EVERY) < REPLY_EVERY:
