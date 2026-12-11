@@ -612,6 +612,7 @@ let home = null; // the view that shows everything
 let pickedCheckin = null;
 let seenCheckin = 0; // the time of the newest check-in seen on the Map tab
 let checkinsDrawn = "";
+let hovered = null; // the county under the pointer, whose name shows
 
 function svg(tag, attrs, text) {
   const node = document.createElementNS(SVG, tag);
@@ -677,16 +678,15 @@ function project() {
 
 function drawBasemap() {
   project();
+  hideCounty();
   const counties = [];
-  const labels = [];
   for (const outline of basemap ? basemap.outlines : []) {
-    counties.push(svg("path", { d: pathOf(outline.rings, true), class: "county" }));
-    const points = outline.rings.flat();
-    const [x, y] = place(points.reduce((a, p) => a + p[0], 0) / points.length,
-      points.reduce((a, p) => a + p[1], 0) / points.length);
-    labels.push(svg("text", { x: x.toFixed(2), y: y.toFixed(2), class: "county-name" }, outline.name));
+    const county = svg("path", { d: pathOf(outline.rings, true), class: "county", role: "img",
+      "aria-label": outline.name });
+    county.dataset.name = outline.name;
+    counties.push(county);
   }
-  $("map-counties").replaceChildren(...counties, ...labels);
+  $("map-counties").replaceChildren(...counties);
   const roads = basemap ? basemap.roads : [];
   $("map-roads").replaceChildren(
     svg("path", { d: pathOf(roads.filter((r) => !r.primary).flatMap((r) => r.lines)), class: "road" }),
@@ -781,7 +781,6 @@ function applyView() {
   const map = $("map");
   map.setAttribute("viewBox", `${view.x} ${view.y} ${view.w} ${view.h}`);
   const u = view.w / (map.clientWidth || 1); // map units per pixel
-  $("map-counties").setAttribute("font-size", 12 * u);
   $("map-towns").setAttribute("font-size", 11.5 * u);
   $("map-checkins").setAttribute("font-size", 13 * u);
   for (const c of $("map-towns").querySelectorAll("circle")) c.setAttribute("r", 2.5 * u);
@@ -792,7 +791,6 @@ function applyView() {
   const towns = $("map-towns").children;
   const shown = Math.round(12 * zoom * zoom);
   for (let i = 0; i < towns.length; i++) towns[i].classList.toggle("off", i >= shown);
-  $("map-counties").classList.toggle("names-off", zoom > 6);
   // The streets, once in far enough, and only the squares of them in view.
   const streets = zoom >= STREET_ZOOM;
   $("map-streets").classList.toggle("off", !streets);
@@ -883,23 +881,55 @@ function drawCheckins() {
   applyView();
 }
 
+// The name of the county at a point on the page, in large letters beside it, whatever the zoom.
+function showCounty(clientX, clientY) {
+  const at = document.elementFromPoint(clientX, clientY);
+  const county = at && at.closest("#map .county");
+  if (county !== hovered) {
+    hideCounty();
+    hovered = county;
+  }
+  if (!county) return;
+  county.classList.add("hover");
+  const tip = $("county-tip");
+  tip.textContent = county.dataset.name;
+  tip.hidden = false;
+  // Above the pointer, or below it at the top of the map, and never past the sides.
+  const box = $("map-box").getBoundingClientRect();
+  const x = Math.max(8, Math.min(box.width - tip.offsetWidth - 8, clientX - box.left - tip.offsetWidth / 2));
+  const above = clientY - box.top - tip.offsetHeight - 14;
+  const y = above >= 8 ? above : clientY - box.top + 24;
+  tip.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+}
+
+function hideCounty() {
+  if (hovered) hovered.classList.remove("hover");
+  hovered = null;
+  $("county-tip").hidden = true;
+}
+
 function setUpMap() {
   const map = $("map");
   const pointers = new Map();
   let pinch = 0;
+  let tap = null; // where a finger went down, while it may be a tap
   const toMap = (e) => {
     const r = map.getBoundingClientRect();
     return [view.x + (e.clientX - r.left) / r.width * view.w, view.y + (e.clientY - r.top) / r.height * view.h];
   };
   map.addEventListener("pointerdown", (e) => {
     if (!view || e.target.closest(".mark")) return; // a check-in is clicked, not dragged
+    hideCounty();
+    tap = pointers.size ? null : [e.clientX, e.clientY];
     pointers.set(e.pointerId, [e.clientX, e.clientY]);
     map.setPointerCapture(e.pointerId);
     map.classList.add("dragging");
   });
   map.addEventListener("pointermove", (e) => {
     const last = pointers.get(e.pointerId);
+    if (!last && e.pointerType !== "touch") showCounty(e.clientX, e.clientY);
     if (!last || !view) return;
+    if (tap && Math.hypot(e.clientX - tap[0], e.clientY - tap[1]) > 8) tap = null;
     const u = view.w / (map.clientWidth || 1);
     if (pointers.size === 1) {
       view.x -= (e.clientX - last[0]) * u;
@@ -924,17 +954,25 @@ function setUpMap() {
     pinch = 0;
     if (!pointers.size) map.classList.remove("dragging");
   };
-  map.addEventListener("pointerup", up);
-  map.addEventListener("pointercancel", up);
+  map.addEventListener("pointerup", (e) => {
+    up(e);
+    // A finger has no hover, so a tap on a county shows its name.
+    if (e.pointerType !== "touch" || tap) showCounty(e.clientX, e.clientY);
+    tap = null;
+  });
+  map.addEventListener("pointercancel", (e) => { up(e); tap = null; });
+  map.addEventListener("pointerleave", (e) => { if (e.pointerType !== "touch") hideCounty(); });
   map.addEventListener("wheel", (e) => {
     if (!view) return;
     e.preventDefault();
     zoomBy(e.deltaY < 0 ? 1.25 : 0.8, ...toMap(e));
+    showCounty(e.clientX, e.clientY);
   }, { passive: false });
   map.addEventListener("dblclick", (e) => { if (view) zoomBy(2, ...toMap(e)); });
-  $("zoom-in").addEventListener("click", () => zoomBy(1.6));
-  $("zoom-out").addEventListener("click", () => zoomBy(1 / 1.6));
+  $("zoom-in").addEventListener("click", () => { hideCounty(); zoomBy(1.6); });
+  $("zoom-out").addEventListener("click", () => { hideCounty(); zoomBy(1 / 1.6); });
   $("zoom-fit").addEventListener("click", () => {
+    hideCounty();
     home = homeView();
     if (home) view = { ...home };
     applyView();
