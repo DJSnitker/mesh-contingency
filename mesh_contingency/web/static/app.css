@@ -214,9 +214,12 @@ body { background: var(--ink); color: var(--text); font: 15px/1.45 var(--body); 
 .map text { paint-order: stroke; stroke: #0a0e13; stroke-width: .28em; stroke-linejoin: round; }
 .map .county { fill: rgb(56 189 248 / 4%); stroke: rgb(56 189 248 / 45%); stroke-width: 1.2;
   vector-effect: non-scaling-stroke; stroke-linejoin: round; }
-.map .county-name { fill: rgb(56 189 248 / 55%); text-anchor: middle; dominant-baseline: middle;
-  font-family: var(--display); font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
-.map .names-off .county-name { display: none; }
+.map .county.hover { fill: rgb(56 189 248 / 16%); stroke: var(--sky); stroke-width: 2; }
+/* What's drawn over the counties lets the pointer through to them, except the check-ins. */
+#map-streets, #map-roads, #map-towns { pointer-events: none; }
+.county-tip { position: absolute; left: 0; top: 0; padding: 5px 14px; background: var(--ink-2);
+  border: 1px solid var(--sky); border-radius: 10px; color: var(--text); font-size: 24px; font-weight: 700;
+  line-height: 1.25; white-space: nowrap; pointer-events: none; box-shadow: 0 4px 16px rgb(0 0 0 / 50%); }
 .map .road { fill: none; stroke: rgb(242 245 248 / 22%); stroke-width: 1; vector-effect: non-scaling-stroke;
   stroke-linejoin: round; stroke-linecap: round; }
 .map .street { fill: none; stroke: rgb(242 245 248 / 13%); stroke-width: .8; vector-effect: non-scaling-stroke;

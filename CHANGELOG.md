@@ -12,6 +12,11 @@ change how the bot is configured).
   `.venv/bin`: start the bot's service, stop it (which frees the radio for
   the MeshCore app), and watch its log.
 
+### Changed
+- The console's map shows a county's name when you point at the county (or
+  tap it), in large letters at any zoom, and highlights the county. The
+  names no longer overlap each other or the towns.
+
 ## [1.7.0] - 2026-12-11
 
 ### Added
