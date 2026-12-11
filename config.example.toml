@@ -63,3 +63,4 @@ advert = { permission = "admin" }
 status = { permission = "admin" }  # how the node is doing
 wx = { permission = "public" }   # weather for a zipcode or county
 forecast = { permission = "public" }  # the next 5 days for a zipcode or county
+shutdown = { permission = "admin" }  # stop the bot; only its computer can start it again

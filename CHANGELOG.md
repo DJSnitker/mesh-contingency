@@ -14,6 +14,10 @@ change how the bot is configured).
   `config.example.toml`; on an existing node, add
   `forecast = { permission = "public" }` to `[commands]`, since a command
   without a line there is disabled.
+- `shutdown confirm`: an admin stops the bot over the mesh. It stays stopped
+  until it's started on its computer or the computer reboots; `shutdown`
+  alone only says so. On an existing node, add
+  `shutdown = { permission = "admin" }` to `[commands]` to turn it on.
 
 ## [1.6.0] - 2026-12-04
 

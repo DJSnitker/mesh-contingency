@@ -60,6 +60,10 @@ class State:
         self.alert_test = None  # the AlertTest, for testalert and the weekly test
         self.channel = None  # [alerts] channel, for alert (None: Public)
         self.conversations = None  # the Conversations the console shows, if it's on
+        # stop(public key, text): send the text, then stop the bot; for
+        # shutdown. Set, with the event loop's time, once the bot is listening.
+        self.stop = None
+        self.listening_since = None
         self._stores = {}
 
     def store(self, filename):

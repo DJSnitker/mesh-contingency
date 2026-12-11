@@ -174,9 +174,16 @@ The node answers direct messages: the admin commands from its admins, and
 | `alert <message>` | admins | Post a message to the alert channel (Public unless set) |
 | `forecast <zipcode or county, ST>` | anyone | The next 5 days: highs, lows, the sky and the chance of rain |
 | `help [command]` | admins | List the commands you can use, or show how to use one |
+| `shutdown confirm` | admins | Stop the bot; only its computer can start it again |
 | `status` | admins | How the node is doing: radio, battery, contacts, alerts, last test and advert |
 | `testalert` | admins | Post the test message to the alert channel now |
 | `wx <zipcode or county, ST>` | anyone | Current weather, chance of rain and active alerts for a US zipcode or county |
+
+`shutdown` alone says what it does; `shutdown confirm` stops the bot: no
+alerts, replies or console until it's started on its computer
+(`systemctl --user start mesh-contingency`) or the computer reboots. The
+computer and the radio stay on. It isn't taken in the bot's first minute, so
+one the radio received while the bot was down can't stop it again.
 
 `alert` posts the message as typed. It must fit in one channel message: 133
 characters, less the node's name and `: `. Who may run each command is set
@@ -223,6 +230,7 @@ advert = { permission = "admin" }
 status = { permission = "admin" }
 wx = { permission = "public" }
 forecast = { permission = "public" }
+shutdown = { permission = "admin" }
 ```
 
 ## Console
