@@ -67,6 +67,7 @@ advert = { permission = "admin" }
 status = { permission = "admin" }
 wx = { permission = "public" }
 forecast = { permission = "public" }
+verse = { permission = "public" }
 shutdown = { permission = "admin" }
 """
 CONFIG = ADMINS + COMMANDS
@@ -238,7 +239,7 @@ class MainTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([(m["text"], m["own"], m["status"]) for m in dana["messages"]], [
             ("Are you on the net?", True, "delivered"), ("yes, on my way", False, None),
             ("alert hi", False, None), ("help", False, None),
-            ("commands: help, wx, forecast. Send help <command> for usage", True, "delivered")])
+            ("commands: help, wx, forecast, verse. Send help <command> for usage", True, "delivered")])
         self.assertEqual([(m["text"], m["status"]) for m in data["channels"][0]["messages"]], [("Net at 7", "sent")])
         for text in ("Are you on the net?", "yes, on my way", "Net at 7"):
             self.assertNotIn(text, self.out.getvalue())
@@ -306,7 +307,7 @@ class MainTest(unittest.IsolatedAsyncioTestCase):
         out = self.out.getvalue()
         self.assertIn("  admin commands (1 admin(s)): help, alert, testalert, advert, status, shutdown\n", out)
         self.assertIn("  disabled commands (nobody): none\n", out)
-        self.assertIn("  public commands (anyone): wx, forecast\n", out)
+        self.assertIn("  public commands (anyone): wx, forecast, verse\n", out)
         self.assertIn("Rate limits per sender and command: public 10/hour, user 30/hour, admin none", out)
         self.assertIn("Warning: no counties in [alerts] counties in config.toml, so no weather alerts will be "
                       "posted.", out)
@@ -599,7 +600,7 @@ class MainTest(unittest.IsolatedAsyncioTestCase):
                       "[admins] keys in config.toml.", self.out.getvalue())
         await self.radio.dm(ADMIN_KEY, "help")
         self.assertEqual(self.replies(),
-                         ["commands: help, alert, testalert, advert, status, wx, forecast, shutdown. "
+                         ["commands: help, alert, testalert, advert, status, wx, forecast, verse, shutdown. "
                           "Send help <command> for usage"])
 
     async def test_an_old_users_file_beside_admins(self):
@@ -758,7 +759,7 @@ class MainTest(unittest.IsolatedAsyncioTestCase):
         self.radio.stored[full_key(ADMIN_KEY)] = "Admin"
         await self.radio.dm(ADMIN_KEY, "help")
         self.assertEqual(self.replies(),
-                         ["commands: help, alert, testalert, advert, status, wx, forecast, shutdown. "
+                         ["commands: help, alert, testalert, advert, status, wx, forecast, verse, shutdown. "
                           "Send help <command> for usage"])
 
     async def test_rate_limit_replies_once_then_stays_silent(self):
@@ -797,7 +798,7 @@ permission = "public"
     async def test_plugin_from_config(self):
         await self.start(CONFIG + self.PLUGINS)
         out = self.out.getvalue()
-        self.assertIn("  public commands (anyone): wx, forecast, echo, slow, long_error\n", out)
+        self.assertIn("  public commands (anyone): wx, forecast, verse, echo, slow, long_error\n", out)
         self.assertIn("Warning: Could not load missing (no_such_module_xyz:thing)", out)
         await self.radio.dm(STRANGER, "echo hi there")
         self.assertEqual(self.replies(), ["> hi there"])
@@ -831,9 +832,10 @@ permission = "public"
         await self.radio.dm(ADMIN_KEY, "help")
         await self.radio.dm(STRANGER, "help alert")
         self.assertEqual(self.replies(), [
-            "commands: help, wx, forecast, echo, slow, long_error. Send help <command> for usage",
-            "commands: help, alert, testalert, advert, status, wx, forecast, shutdown, echo, slow, long_error. "
-            "Send help <command> for usage",
+            "commands: help, wx, forecast, verse, echo, slow, long_error. Send help <command> for usage",
+            "(1/2) commands: help, alert, testalert, advert, status, wx, forecast, verse, shutdown, echo, slow, "
+            "long_error. Send help <command>",
+            "(2/2) for usage",
             "help: no command alert"])
 
     # --- command failures
