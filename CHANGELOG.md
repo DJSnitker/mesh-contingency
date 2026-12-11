@@ -7,6 +7,12 @@ change how the bot is configured).
 
 ## [Unreleased]
 
+### Added
+- The installer links `meshup`, `meshdown`, `meshlog` and
+  `mesh-contingency-console` into `~/.local/bin`, so they run by name from
+  anywhere; an update does it too. It leaves anything else by those names
+  alone, and says what to do if that folder isn't on your PATH.
+
 ## [1.8.0] - 2026-12-11
 
 ### Added

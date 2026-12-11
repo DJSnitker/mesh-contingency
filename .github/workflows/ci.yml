@@ -171,6 +171,22 @@ jobs:
           echo "# kept" >> ~/node/config.toml
           ./install.sh --dir ~/node --ref ci-install --no-service
           grep -q "# kept" ~/node/config.toml
+      # The commands are linked; a program of the same name is left alone, and
+      # a link to a node that's gone is replaced.
+      - name: Linked commands
+        run: |
+          export MC_REPO="file://$PWD"
+          for name in meshup meshdown meshlog mesh-contingency-console; do
+              test "$(readlink ~/.local/bin/$name)" = ~/node/.venv/bin/$name
+              ~/.local/bin/$name --help
+          done
+          rm ~/.local/bin/meshup && echo mine > ~/.local/bin/meshup
+          ln -sfn /gone/.venv/bin/meshdown ~/.local/bin/meshdown
+          ./install.sh --dir ~/node --ref ci-install --no-service | tee out
+          grep -q "Not linking meshup" out
+          grep -qx mine ~/.local/bin/meshup
+          test "$(readlink ~/.local/bin/meshdown)" = ~/node/.venv/bin/meshdown
+          rm ~/.local/bin/meshup
       # The radio check, with stand-ins for the port: one no group can open,
       # and one the runner's user can.
       - name: Radio port check
