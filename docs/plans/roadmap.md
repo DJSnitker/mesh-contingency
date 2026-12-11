@@ -53,7 +53,7 @@ These are tried on the live node after a release:
   radio that is only a contact, gets the weather there.
 - **`verse`** and `verse john 3:16` get a verse. **`shutdown confirm`** from
   an admin radio is answered, then the bot stops and stays stopped until
-  `systemctl --user start mesh-contingency`.
+  `meshup` (or `systemctl --user start mesh-contingency`).
 - **A real NWS alert** for a watched county arrives on Public once, and
   isn't posted again after a restart.
 

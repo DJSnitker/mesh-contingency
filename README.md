@@ -183,7 +183,7 @@ The node answers direct messages: the admin commands from its admins, and
 
 `shutdown` alone says what it does; `shutdown confirm` stops the bot: no
 alerts, replies or console until it's started on its computer
-(`systemctl --user start mesh-contingency`) or the computer reboots. The
+([`meshup`](#start-and-stop)) or the computer reboots. The
 computer and the radio stay on. It isn't taken in the bot's first minute, so
 one the radio received while the bot was down can't stop it again.
 
@@ -405,6 +405,25 @@ To make the node advert now: send it `advert` from an admin radio, or run
 `systemctl --user kill --kill-whom=main -s USR1 mesh-contingency` on its
 computer.
 
+### Start and stop
+
+Only one program can have the radio's USB port, so to use the node's radio
+with the MeshCore app, stop the bot first:
+
+| Command | What it does |
+|---|---|
+| `meshup` | Start the bot's service. Disconnect the MeshCore app from the radio first |
+| `meshdown` | Stop it, until `meshup` or a reboot. No alerts are posted meanwhile |
+| `meshlog` | Watch its log: `Listening for direct messages` means it's ready |
+
+They're in the node folder's `.venv/bin`. To run them by name from anywhere,
+link them once into a folder on your PATH:
+
+```sh
+mkdir -p ~/.local/bin
+ln -s ~/mesh-contingency/.venv/bin/mesh{up,down,log} ~/.local/bin/
+```
+
 To run it by hand instead of as a service, stop the service first:
 `.venv/bin/mesh-contingency` finds the radio by itself; `-p /dev/ttyUSB0`,
 `-c path/to/config.toml` and `--debug` are there if you need them.
@@ -414,6 +433,7 @@ To run it by hand instead of as a service, stop the service first:
 ```sh
 systemctl --user disable --now mesh-contingency
 rm ~/.config/systemd/user/mesh-contingency.service
+rm -f ~/.local/bin/mesh{up,down,log}   # if you linked them
 systemctl --user daemon-reload
 rm -rf ~/mesh-contingency          # keep a copy of config.toml first if you want it
 ```

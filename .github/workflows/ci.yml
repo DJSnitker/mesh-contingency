@@ -125,6 +125,7 @@ jobs:
         run: |
           /tmp/venv/bin/mesh-contingency --help
           /tmp/venv/bin/mesh-contingency-console --help
+          for command in meshup meshdown meshlog; do /tmp/venv/bin/$command --help; done
           /tmp/venv/bin/python - <<'EOF'
           import asyncio
           import os

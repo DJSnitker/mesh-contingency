@@ -7,6 +7,11 @@ change how the bot is configured).
 
 ## [Unreleased]
 
+### Added
+- `meshup`, `meshdown` and `meshlog`, next to `mesh-contingency-console` in
+  `.venv/bin`: start the bot's service, stop it (which frees the radio for
+  the MeshCore app), and watch its log.
+
 ## [1.7.0] - 2026-12-11
 
 ### Added
