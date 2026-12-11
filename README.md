@@ -421,7 +421,16 @@ every few seconds and marks conversations with new messages.
   on this computer in `people.json` (readable only by you), never sent
   anywhere. The name shows beside the radio's in Contacts, the chat, the
   check-ins and the map; the note shows when you point at the chat's
-  details, and Contacts' search finds names and notes.
+  details, and Contacts' search finds names and notes. In Contacts (and
+  its messages), a contact checked in on team channels has a dot in each
+  team's color after its name, in the order of `[[teams]]`; point at it for
+  which teams and when. In a conversation, a message from someone with
+  details shows as "First Last (radio name)" (on a channel, when just one
+  contact goes by that radio name).
+- **Easier to read conversations.** Messages are under a line for their day
+  (Today, Yesterday, then the date); back-to-back messages from one sender
+  within 5 minutes share one name; and a message that names this node
+  (`@[name]` or just the name) is edged in orange.
 - **Message someone from the map.** Click a check-in's pin and a box opens
   over it: type a direct message (up to the usual length) and Send, or
   Close (Esc). It stays open to show how the message went (sent,

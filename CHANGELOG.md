@@ -8,6 +8,12 @@ change how the bot is configured).
 ## [Unreleased]
 
 ### Added
+- In the console's Contacts tab, a contact checked in on team channels has
+  a dot in each team's color after its name.
+- Console conversations: a sender with contact details shows as "First Last
+  (radio name)"; messages are under a line for their day; back-to-back
+  messages from one sender share one name; and messages that name this node
+  are edged in orange.
 - The console's Channels tab adds channels: **New or join…** starts a
   private channel (with a new key) or joins one with the key you were given,
   or adds a hashtag channel. A channel's **Actions** show a private
