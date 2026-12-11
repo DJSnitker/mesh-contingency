@@ -1,16 +1,16 @@
 # Roadmap
 
-Status: 1.6.0 released (2026-12-04: the console runs the radio, with admin buttons, and has check-ins on a channel and an offline map with cross streets; 1.5.0 on 2026-12-03: the console sends as the node, with contacts, favorites and tabs; 1.4.1 on 2026-12-02: `wx` gives alert end times, most severe first, feels like, humidity, poor visibility and the forecast; 1.3.0 on 2026-12-01: a read-only console of the radio's conversations; 1.2.0 on 2026-11-30: `wx` for anyone and `status` for admins; 1.1.0 and 1.0.0 on 2026-11-23): weather alerts on the Public channel, or
+Status: 1.7.0 released (2026-12-11: `forecast` and `verse`, with an offline Bible, for anyone, and `shutdown` for admins; 1.6.0 on 2026-12-04: the console runs the radio, with admin buttons, and has check-ins on a channel and an offline map with cross streets; 1.5.0 on 2026-12-03: the console sends as the node, with contacts, favorites and tabs; 1.4.1 on 2026-12-02: `wx` gives alert end times, most severe first, feels like, humidity, poor visibility and the forecast; 1.3.0 on 2026-12-01: a read-only console of the radio's conversations; 1.2.0 on 2026-11-30: `wx` for anyone and `status` for admins; 1.1.0 and 1.0.0 on 2026-11-23): weather alerts on the Public channel, or
 one you pick ([simplify.md](simplify.md)); next, NOAA Weather Radio (item 19)
-· Updated 2026-12-04
+· Updated 2026-12-11
 
 ## Where things stand
 
 Mesh Contingency's main job is posting National Weather Service alerts for
 the counties you list to MeshCore's Public channel (or one you pick). Its
 admins can post there too (`alert`), test it (`testalert`), advert the node
-(`advert`) and see how it's doing (`status`); anyone can ask it for the
-weather (`wx`). On its own computer, `mesh-contingency-console` shows the
+(`advert`), see how it's doing (`status`) and stop it (`shutdown`); anyone
+can ask it for the weather (`wx`, `forecast`) or a Bible verse (`verse`). On its own computer, `mesh-contingency-console` shows the
 radio's conversations and contacts in a browser (1.3.0), sends
 messages as the node (1.5.0), and runs the radio, with check-ins on a
 channel shown on an offline map of the counties (1.6.0). The command machinery is its own library,
@@ -19,7 +19,7 @@ channel shown on an offline map of the counties (1.6.0). The command machinery i
 Everything earlier versions had is kept on the tag `archive/full-system` and
 the branch `archive/full` (commit 344769a). That covers:
 - users, the mailbox and email;
-- check-ins, the node watch and backups (`wx` came back in 1.2.0);
+- check-ins, the node watch and backups (`wx` came back in 1.2.0, `verse` in 1.7.0);
 - the full web and remote consoles (a local console came back in 1.3.0),
   the phone and desktop apps;
 - items 1–18 and 20 of the old roadmap, with their plans and field-test
@@ -30,7 +30,7 @@ the branch `archive/full` (commit 344769a). That covers:
 | # | What | Status |
 |---|---|---|
 | 21 | Cut the system down to weather alerts on Public, plus the `mesh-commands` library | done: #143–#153, the wiki, released as 1.0.0; `[alerts] channel` added on the way (#153) |
-| 22 | Commands after 1.0: `advert` (1.1.0), `wx` for anyone and `status` for admins (1.2.0), more in `wx` (1.4.1) | done: #155, #157, #158, #163, #165; `status` tried from an admin radio 2026-11-30, the new `wx` 2026-12-02 |
+| 22 | Commands after 1.0: `advert` (1.1.0), `wx` for anyone and `status` for admins (1.2.0), more in `wx` (1.4.1), `forecast` and `verse` for anyone and `shutdown` for admins (1.7.0) | done: #155, #157, #158, #163, #165, #174, #175; `status` tried from an admin radio 2026-11-30, the new `wx` 2026-12-02, `forecast` 2026-12-04. Left: `verse` and `shutdown` from a real radio |
 | 23 | A console of the radio's conversations on 127.0.0.1: read-only (1.3.0), then sending, contacts, favorites and tabs (1.5.0), then the radio panel, admin buttons, check-ins on `[checkins] channel` and an offline map with cross streets (1.6.0) | done: #161, #167, #169, #170, released as 1.3.0, 1.5.0 and 1.6.0; running on the node since 2026-12-01. Left: check a favorite starred in the console shows in the MeshCore app. A check-in and `checkout` on #contingency-comm from a real radio passed 2026-12-04 |
 | 19 | Alerts from NOAA Weather Radio (SAME headers), with no internet | planned: [weather-radio.md](weather-radio.md); the receiver settled (RTL-SDR Blog V4, ordered 2026-11-19); the other decisions left |
 | 9 | Field testing on real radios | paused, waiting on more radios. Its checks are for the old system and on the archive branch; the 1.0 checks are below |
@@ -51,6 +51,9 @@ These are tried on the live node after a release:
   the radio's model, uptime and battery (done for 1.2.0, 2026-11-30).
 - **`wx`** with a zipcode and with a county, from an admin radio and from a
   radio that is only a contact, gets the weather there.
+- **`verse`** and `verse john 3:16` get a verse. **`shutdown confirm`** from
+  an admin radio is answered, then the bot stops and stays stopped until
+  `systemctl --user start mesh-contingency`.
 - **A real NWS alert** for a watched county arrives on Public once, and
   isn't posted again after a restart.
 

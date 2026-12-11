@@ -7,6 +7,8 @@ change how the bot is configured).
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-11
+
 ### Added
 - `forecast <zipcode | county, ST>`: the next 5 days from the NWS forecast,
   each day's high and the low that night, the sky, and the chance of rain
@@ -1063,6 +1065,7 @@ release.
 6. Optionally, run it as a service: see "Running as a systemd Service on
    Linux" in the wiki.
 
+[1.7.0]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v1.7.0
 [1.6.0]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v1.6.0
 [1.5.0]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v1.5.0
 [1.4.1]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v1.4.1
