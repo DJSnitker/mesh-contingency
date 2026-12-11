@@ -5,6 +5,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 from mesh_commands import MeshLink
@@ -12,7 +13,7 @@ from mesh_commands.testing import FakeMeshCore, full_key
 from meshcore import EventType
 
 from mesh_contingency import basemap as basemap_module
-from mesh_contingency.alerts import parse_channel
+from mesh_contingency.alerts import Channel, parse_channel
 from mesh_contingency.basemap import Basemap, build
 from mesh_contingency.checkins import REPLY_EVERY, CheckinChannel, Checkins, load_checkins, parse_position
 from mesh_contingency.conversations import Conversations
@@ -73,10 +74,16 @@ class CheckinsTest(unittest.TestCase):
 
     def test_a_checkin(self):
         self.assertTrue(self.checkins.checkin("Dana", SPOT, COMMS, when=100))
-        self.assertEqual(self.checkins.snapshot(), [{"id": "k" + DANA, "name": "Dana", "key": DANA, "lat": 32.35008,
-                                                     "lon": -99.77465, "time": 100, "via": COMMS}])
+        self.assertEqual(self.checkins.snapshot(), [{"id": f"k{DANA}/{COMMS}", "name": "Dana", "key": DANA,
+                                                     "lat": 32.35008, "lon": -99.77465, "time": 100, "via": COMMS}])
         self.assertEqual(self.out.getvalue(), f"[check-in] {DANA} Dana on {COMMS}\n")  # never where
         self.assertEqual(self.load().snapshot(), self.checkins.snapshot())  # kept across a restart
+
+    def test_a_team_checkin_is_kept_across_a_restart(self):
+        self.checkins.checkin("Dana", SPOT, "team-comm", when=100, team="team-comm")
+        self.checkins.checkin("Sam", "32.10, -99.10", COMMS, when=200)
+        self.assertEqual({c["name"]: c.get("team", False) for c in self.load().snapshot()},
+                         {"Dana": "team-comm", "Sam": False})
 
     def test_only_a_position_is_one(self):
         self.assertFalse(self.checkins.checkin("Dana", "net at 7", COMMS))
@@ -91,11 +98,29 @@ class CheckinsTest(unittest.TestCase):
         self.assertEqual([(c["name"], c["lat"]) for c in self.checkins.snapshot()],
                          [("Dana", 32.4), ("Walker", 32.1)])
 
+    def test_one_on_each_channel(self):
+        self.checkins.checkin("Dana", SPOT, COMMS, when=100)
+        self.checkins.checkin("Dana", SPOT, "team-comm", when=200, team="team-comm")
+        self.checkins.checkin("Dana", SPOT, "team-2", when=300, team="team-2")
+        self.assertEqual([(c["id"], c.get("team")) for c in self.load().snapshot()],
+                         [(f"k{DANA}/team-2", "team-2"), (f"k{DANA}/team-comm", "team-comm"),
+                          (f"k{DANA}/{COMMS}", None)])
+        self.assertTrue(self.checkins.checkout("Dana", "team-comm"))  # out of that one only
+        self.assertEqual([c["via"] for c in self.checkins.snapshot()], ["team-2", COMMS])
+
+    def test_from_before_a_channel_each(self):
+        (self.dir / "checkins.json").write_text(json.dumps({"radios": {
+            "k" + DANA: {"name": "Dana", "key": DANA, "lat": 32.0, "lon": -99.0, "time": 100, "via": "team-comm",
+                         "team": True},
+            "nWalker": {"name": "Walker", "key": None, "lat": 32.0, "lon": -99.0, "time": 50, "via": COMMS}}}))
+        self.assertEqual([c["id"] for c in self.load().snapshot()], [f"k{DANA}/team-comm", f"nWalker/{COMMS}"])
+        self.assertIn(f"nWalker/{COMMS}", json.loads((self.dir / "checkins.json").read_text())["radios"])
+
     def test_known_by_key_when_one_contact_has_the_name(self):
         self.checkins.checkin("Dana", SPOT, COMMS, when=100)
         self.checkins.checkin("Sam", SPOT, COMMS, when=100)  # two contacts are called Sam
         self.assertEqual(sorted((c["id"], c["key"]) for c in self.checkins.snapshot()),
-                         [("k" + DANA, DANA), ("nSam", None)])
+                         [(f"k{DANA}/{COMMS}", DANA), (f"nSam/{COMMS}", None)])
         self.assertIn(f"[check-in] {DANA} Dana on {COMMS}\n[check-in] Sam on {COMMS}\n", self.out.getvalue())
 
     def test_heard_by_name_then_by_key_is_one_radio(self):
@@ -104,25 +129,27 @@ class CheckinsTest(unittest.TestCase):
         self.checkins.checkin("Dana", SPOT, COMMS, when=100)
         self.contacts.update(contacts)
         self.checkins.checkin("Dana", SPOT, COMMS, when=200)
-        self.assertEqual([c["id"] for c in self.checkins.snapshot()], ["k" + DANA])
+        self.assertEqual([c["id"] for c in self.checkins.snapshot()], [f"k{DANA}/{COMMS}"])
 
     def test_cleared_one_at_a_time(self):
         self.checkins.checkin("Dana", SPOT, COMMS)
         self.checkins.checkin("Walker", SPOT, COMMS)
-        self.assertIsNone(self.checkins.clear("k" + DANA))
-        self.assertEqual([c["id"] for c in self.load().snapshot()], ["nWalker"])
-        self.assertEqual(self.checkins.clear("k" + DANA), "That check-in was already cleared.")
+        self.assertIsNone(self.checkins.clear(f"k{DANA}/{COMMS}"))
+        self.assertEqual([c["id"] for c in self.load().snapshot()], [f"nWalker/{COMMS}"])
+        self.assertEqual(self.checkins.clear(f"k{DANA}/{COMMS}"), "That check-in was already cleared.")
         self.assertIn("[console] cleared the check-in of Dana\n", self.out.getvalue())
 
     def test_checkout(self):
         self.checkins.checkin("Dana", SPOT, COMMS)
         self.checkins.checkin("Walker", SPOT, COMMS)
-        self.assertTrue(self.checkins.checkout("Dana"))
-        self.assertEqual([c["id"] for c in self.load().snapshot()], ["nWalker"])
-        self.assertFalse(self.checkins.checkout("Dana"))
-        self.assertTrue(self.checkins.checkout("Walker"))  # known by name only
+        self.assertFalse(self.checkins.checkout("Dana", "team-comm"))  # not checked in there
+        self.assertTrue(self.checkins.checkout("Dana", COMMS))
+        self.assertEqual([c["id"] for c in self.load().snapshot()], [f"nWalker/{COMMS}"])
+        self.assertFalse(self.checkins.checkout("Dana", COMMS))
+        self.assertTrue(self.checkins.checkout("Walker", COMMS))  # known by name only
         self.assertEqual(self.checkins.snapshot(), [])
-        self.assertIn(f"[check-in] {DANA} Dana checked out\n[check-in] Walker checked out\n", self.out.getvalue())
+        self.assertIn(f"[check-in] {DANA} Dana checked out of {COMMS}\n[check-in] Walker checked out of {COMMS}\n",
+                      self.out.getvalue())
 
     def test_where_in_words(self):
         places = []
@@ -201,6 +228,31 @@ class HeardTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([(c["name"], c["via"]) for c in checkins.snapshot()], [("Walker", COMMS)])
         self.assertIn(f"[check-in] Walker on {COMMS}", out.getvalue())
         self.assertEqual(radio.channel_sent, [(4, "@[Walker] checked in")])
+
+    async def test_on_the_team_channel_too(self):
+        from mesh_contingency.bot import listen_for_console
+
+        self.enterContext(contextlib.redirect_stdout(io.StringIO()))
+        radio = FakeMeshCore({DANA: "Dana"})
+        convos = Conversations(node_name="Node")
+        convos.channel_names = {0: "Public", 4: COMMS, 5: "team-comm"}
+        checkins = Checkins(Store(), lambda: radio.contacts)
+        team = Channel("team-comm", bytes.fromhex("5a" * 16))
+        recorded = []
+        team_log = SimpleNamespace(sent=lambda slot, text, ok: slot == 5 and not recorded.append((text, ok)))
+        listen_for_console(radio, convos, MeshLink(radio), CheckinChannel(checkins, parse_channel(COMMS), 4),
+                           [CheckinChannel(checkins, team, 5, team="team-comm")], team_log)
+        await radio.deliver(EventType.CHANNEL_MSG_RECV, {"channel_idx": 4, "text": "Walker: 32.10, -99.10"})
+        await radio.deliver(EventType.CHANNEL_MSG_RECV, {"channel_idx": 5, "text": "Dana: 32.20, -99.20"})
+        for _ in range(5):
+            await asyncio.sleep(0)
+        rows = {c["name"]: (c["via"], c.get("team", False)) for c in checkins.snapshot()}
+        self.assertEqual(rows, {"Walker": (COMMS, False), "Dana": ("team-comm", "team-comm")})
+        self.assertEqual(radio.channel_sent, [(4, "@[Walker] checked in"), (5, "@[Dana] checked in")])
+        self.assertEqual(recorded, [("@[Dana] checked in", True)])  # the team channel's answer is recorded
+        await radio.deliver(EventType.CHANNEL_MSG_RECV, {"channel_idx": 4, "text": "Dana: 32.30, -99.30"})
+        self.assertEqual(sorted((c["via"], c.get("team")) for c in checkins.snapshot() if c["name"] == "Dana"),
+                         [(COMMS, None), ("team-comm", "team-comm")])  # a pin for each
 
 
 def tiger(url, params):

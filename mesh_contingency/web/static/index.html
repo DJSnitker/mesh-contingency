@@ -59,6 +59,24 @@
               aria-selected="false"><span class="tab-label">Map<span id="unread-map" class="badge" hidden></span></span></button>
     </div>
     <div id="pane-channels" class="pane" role="tabpanel" aria-labelledby="tab-channels">
+      <div class="pane-tools">
+        <button id="channel-new" class="radio-button small" type="button" aria-expanded="false"
+                aria-controls="channel-form" hidden>New or join…</button>
+      </div>
+      <form id="channel-form" class="radio-form pane-form" data-action="add_channel" data-title="Add channel"
+            data-closes hidden>
+        <label>Name <input name="name" type="text" maxlength="31" placeholder="#hashtag, or a private name"
+                           autocomplete="off" required></label>
+        <label>Key <input name="key" type="text" maxlength="32" placeholder="32 hex digits; empty for a new one"
+                          autocomplete="off" spellcheck="false"></label>
+        <div class="form-buttons">
+          <button type="submit">Add</button>
+          <button id="channel-cancel" type="button">Cancel</button>
+        </div>
+        <p class="fine">To start a private channel, give a name and leave the key empty: the radio gets a new key,
+          shown under the channel's Actions, to pass to whoever should join. To join one, paste the key you were
+          given. A hashtag channel's key comes from its name: anyone who knows the name can join.</p>
+      </form>
       <div id="channels"></div>
     </div>
     <div id="pane-contacts" class="pane" role="tabpanel" aria-labelledby="tab-contacts" hidden>
@@ -87,10 +105,16 @@
       <div id="contacts"></div>
     </div>
     <div id="pane-map" class="pane" role="tabpanel" aria-labelledby="tab-map" hidden>
+      <details id="map-filters" class="map-filters" hidden>
+        <summary>Filters <span id="map-filter-summary" class="count"></span></summary>
+        <fieldset class="map-filter-boxes">
+          <legend class="visually-hidden">Which check-ins the map and the list show</legend>
+          <div id="map-filter-boxes"></div>
+        </fieldset>
+      </details>
       <h2>Check-ins <span id="checkin-count" class="count"></span></h2>
       <button id="map-open" class="radio-button phone-only" type="button">Show the map</button>
       <ul id="checkins" class="checkins"></ul>
-      <p id="checkin-note" class="fine pane-note"></p>
     </div>
   </nav>
   <section class="chat">
@@ -138,10 +162,32 @@
         <g id="map-streets"></g>
         <g id="map-roads"></g>
         <g id="map-towns"></g>
+        <g id="map-repeaters"></g>
+        <g id="map-repeater-groups"></g>
         <g id="map-checkins"></g>
       </svg>
       <div id="county-tip" class="county-tip" hidden></div>
+      <div id="repeater-list" class="repeater-list" role="dialog" aria-label="Repeaters here" hidden>
+        <strong id="repeater-list-title"></strong>
+        <ul id="repeater-list-items"></ul>
+      </div>
       <p id="map-note" class="map-note" hidden></p>
+      <form id="map-dm" class="map-dm" role="dialog" aria-labelledby="map-dm-title" hidden>
+        <div class="map-dm-who">
+          <strong id="map-dm-title"></strong>
+          <span id="map-dm-person" class="map-dm-person"></span>
+          <span id="map-dm-about" class="map-dm-about"></span>
+        </div>
+        <div id="map-dm-row" class="map-dm-row">
+          <input id="map-dm-text" type="text" autocomplete="off" aria-label="Direct message">
+          <span id="map-dm-counter" class="counter"></span>
+        </div>
+        <div class="form-buttons">
+          <button id="map-dm-send" type="submit">Send</button>
+          <button id="map-dm-cancel" type="button">Close</button>
+        </div>
+        <p id="map-dm-note" class="map-dm-note" role="status"></p>
+      </form>
     </div>
   </section>
   <section id="radio-panel" class="panel" aria-labelledby="radio-title" hidden>

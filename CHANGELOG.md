@@ -8,10 +8,40 @@ change how the bot is configured).
 ## [Unreleased]
 
 ### Added
+- The console's Channels tab adds channels: **New or join…** starts a
+  private channel (with a new key) or joins one with the key you were given,
+  or adds a hashtag channel. A channel's **Actions** show a private
+  channel's key to copy, and remove it from the radio.
+- `[[teams]]`: private channels for contingency teams, each with a color,
+  joined at startup (added to the radio if they aren't there). The console
+  won't remove them. Everything said on them is recorded in
+  `data/team_<date-time>.txt` (a new file past 1 MB), and a restart fills
+  their conversations in the console back in from the record, then adds
+  what the radio kept meanwhile. They take check-ins too, each team's shown
+  in its color on the map.
+- A contact's first name, last name and a note, set from its Actions in the
+  console and kept in `people.json`; the name shows beside the radio's.
+- Click a check-in's pin on the map to send that radio a direct message,
+  in a box over the pin, which then shows whether it was delivered.
+- Click (or tap) a county on the map to zoom to it.
+- Check-ins are kept for each radio on each channel, so a radio checked in
+  with two teams has a pin for each, and `checkout` checks it out of the
+  channel it's posted on. Pins at the same spot are stacked so each shows.
+- Boxes on the Map tab show or hide check-ins by channel: All, the
+  `[checkins]` channel, and each team.
+- The map shows the repeaters the radio knows the position of, from their
+  adverts, with a Repeaters box in Filters. One whose adverts don't say
+  where it is isn't shown. Repeaters whose triangles would overlap share
+  one with a count; clicking a triangle lists its repeaters.
 - The installer links `meshup`, `meshdown`, `meshlog` and
   `mesh-contingency-console` into `~/.local/bin`, so they run by name from
   anywhere; an update does it too. It leaves anything else by those names
   alone, and says what to do if that folder isn't on your PATH.
+
+### Fixed
+- The bot's state files (check-ins, alerts posted, advert times) are on disk
+  before they replace the last copy, so a power cut right after a change
+  can't lose it.
 
 ## [1.8.0] - 2026-12-11
 

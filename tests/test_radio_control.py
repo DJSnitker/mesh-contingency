@@ -13,6 +13,7 @@ from mesh_contingency.alerts import PUBLIC_SECRET, Channel, hashtag_secret
 from mesh_contingency.chat import ConsoleChat
 from mesh_contingency.conversations import Conversations
 from mesh_contingency.radio_control import RadioControl, parse_radio, telemetry_lines
+from mesh_contingency.team import Team
 
 DANA = "d0d0d0d0d0d0"
 HILL = "a1a1a1a1a1a1"
@@ -278,6 +279,9 @@ class RadioControlTest(unittest.IsolatedAsyncioTestCase):
         status, lines = await self.run_it("add_channel", name="Team", key="5a" * 16)
         self.assertEqual((status, lines),
                          ("done", ["Added Team in slot 2.", f"Its key, for whoever should join: {'5a' * 16}"]))
+        rows = {c["name"]: (c["id"], c["private"], c["key"]) for c in self.control.snapshot()["channels"]}
+        self.assertEqual((rows["Public"], rows["#ops"], rows["Team"]),
+                         (("ch0", False, None), ("ch1", False, None), ("ch2", True, "5a" * 16)))
         self.assertEqual(self.control.do("add_channel", {"name": "Zero", "key": "00" * 16}),
                          "A key of all zeros marks an empty slot; use another.")
         status, lines = await self.run_it("add_channel", name="Made up")
@@ -294,6 +298,11 @@ class RadioControlTest(unittest.IsolatedAsyncioTestCase):
                          "That's where the alerts go; change [alerts] channel first.")
         self.assertEqual(self.control.do("remove_channel", {"slot": 7}), "That slot is empty.")
         self.assertEqual(await self.run_it("remove_channel", slot=1), ("done", ["Removed #ops."]))
+        self.control.teams = [Team(Channel("Team", bytes.fromhex("5a" * 16)), "#22c55e")]
+        rows = {c["name"]: c["team"] for c in self.control.snapshot()["channels"]}
+        self.assertEqual((rows["Team"], rows["Public"]), ("Team", None))
+        self.assertEqual(self.control.do("remove_channel", {"slot": 2}),
+                         "That's a team channel; take it out of [[teams]] in config.toml first.")
         self.assertEqual(self.radio.channels[1], ("", bytes(16)))
         self.assertNotIn(1, self.convos.channel_names)
         self.assertEqual(self.radio.channels[0][1], PUBLIC_SECRET)
@@ -304,22 +313,6 @@ class RadioControlTest(unittest.IsolatedAsyncioTestCase):
         while self.link._background:
             await asyncio.gather(*self.link._background)
 
-
-class HelpersTest(unittest.TestCase):
-    def test_parse_radio(self):
-        self.assertEqual(parse_radio({"preset": "EU/UK (Narrow)"}), (869.618, 62.5, 8, 8))
-        self.assertEqual(parse_radio({"freq": "915", "bw": "250", "sf": 10, "cr": "5"}), (915.0, 250, 10, 5))
-        for params, why in (({"preset": "Mars"}, "presets"), ({"freq": 100, "bw": 250, "sf": 10, "cr": 5}, "LoRa"),
-                            ({"freq": 915, "bw": 200, "sf": 10, "cr": 5}, "bandwidth"),
-                            ({"freq": 915, "bw": 250, "sf": 13, "cr": 5}, "SF"),
-                            ({"freq": 915, "bw": 250, "sf": 10, "cr": 9}, "CR"), ({}, "Give a preset")):
-            with self.subTest(params), self.assertRaisesRegex(ValueError, why):
-                parse_radio(params)
-
-    def test_telemetry_lines(self):
-        self.assertEqual(telemetry_lines([{"channel": 1, "type": "gps", "value": {"latitude": 32.4}}]),
-                         ["channel 1: gps latitude 32.4"])
-        self.assertEqual(telemetry_lines(None), ["no telemetry"])
 
     async def test_command_line(self):
         self.assertEqual(self.control.do("cli", {"to": "dm" + HILL, "command": "get tx"}),
@@ -373,6 +366,22 @@ class HelpersTest(unittest.TestCase):
         self.assertEqual(await self.run_it("set_telemetry", base=0, loc=2, env=0),
                          ("done", ["Battery: no one", "Location: anyone who asks", "Sensors: no one"]))
         self.assertEqual(self.control.snapshot()["telemetry"], {"base": 0, "loc": 2, "env": 0})
+
+class HelpersTest(unittest.TestCase):
+    def test_parse_radio(self):
+        self.assertEqual(parse_radio({"preset": "EU/UK (Narrow)"}), (869.618, 62.5, 8, 8))
+        self.assertEqual(parse_radio({"freq": "915", "bw": "250", "sf": 10, "cr": "5"}), (915.0, 250, 10, 5))
+        for params, why in (({"preset": "Mars"}, "presets"), ({"freq": 100, "bw": 250, "sf": 10, "cr": 5}, "LoRa"),
+                            ({"freq": 915, "bw": 200, "sf": 10, "cr": 5}, "bandwidth"),
+                            ({"freq": 915, "bw": 250, "sf": 13, "cr": 5}, "SF"),
+                            ({"freq": 915, "bw": 250, "sf": 10, "cr": 9}, "CR"), ({}, "Give a preset")):
+            with self.subTest(params), self.assertRaisesRegex(ValueError, why):
+                parse_radio(params)
+
+    def test_telemetry_lines(self):
+        self.assertEqual(telemetry_lines([{"channel": 1, "type": "gps", "value": {"latitude": 32.4}}]),
+                         ["channel 1: gps latitude 32.4"])
+        self.assertEqual(telemetry_lines(None), ["no telemetry"])
 
     def test_leaves_out_the_dangerous_ones(self):
         self.assertFalse({"factory_reset", "export_private_key", "import_private_key"} & radio_control.ACTIONS)

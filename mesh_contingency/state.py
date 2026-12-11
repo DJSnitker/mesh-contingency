@@ -46,6 +46,8 @@ class Store:
         fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with open(fd, "w", encoding="utf-8") as f:
             json.dump(self.data, f, indent=1, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())  # on disk before it replaces the last copy, so a power cut can't lose both
         os.replace(temp, self.path)
 
 

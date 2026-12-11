@@ -57,6 +57,27 @@ function contact(id) {
   return data ? data.contacts.find((c) => c.id === id) : undefined;
 }
 
+// Who is behind a radio, by its key prefix, from people.json: {first, last, note}, or undefined.
+function person(key) {
+  return key && data && data.people ? data.people[key] : undefined;
+}
+
+function personName(key) {
+  const p = person(key);
+  return p ? [p.first, p.last].filter(Boolean).join(" ") : "";
+}
+
+// A team's color by its name, or undefined.
+function teamColor(name) {
+  const team = name && data && (data.teams || []).find((t) => t.name === name);
+  return team ? team.color : undefined;
+}
+
+// A check-in's pin color: its team channel's, or undefined for the usual one.
+function checkinColor(c) {
+  return teamColor(c.team === true ? c.via : c.team); // true: recorded before teams had names
+}
+
 // Every conversation the page can show: channels, direct messages, and a
 // contact with no messages yet (an empty conversation, to start one).
 function find(id) {
@@ -98,9 +119,22 @@ function convoButton(convo) {
   return button(convo.id, convo.name, sub, unread(convo));
 }
 
+// A channel's team color, if it's one of [[teams]]: by the radio's slot, or else by its name.
+function channelColor(convo) {
+  const slot = data.radio && data.radio.channels.find((ch) => ch.slot === convo.slot);
+  return teamColor(slot && slot.team) || teamColor(convo.name);
+}
+
+function channelButton(convo) {
+  const b = convoButton(convo);
+  const color = channelColor(convo);
+  if (color) b.querySelector(".name > span").style.color = color; // CSSOM: the page's CSP refuses style attributes
+  return b;
+}
+
 function drawList() {
   const channels = $("channels");
-  channels.replaceChildren(...data.channels.map(convoButton));
+  channels.replaceChildren(...data.channels.map(channelButton));
   if (!data.channels.length) channels.append(el("p", "none", "No channels on the radio."));
   const direct = $("direct");
   direct.replaceChildren(...data.direct.map(convoButton));
@@ -164,15 +198,18 @@ function drawContacts() {
   const order = SORTS[$("sort").value] || SORTS.heard;
   const shown = data.contacts
     .filter((c) => kind === "all" || (kind === "favorite" ? c.favorite : c.type === kind))
-    .filter((c) => !wanted || c.name.toLowerCase().includes(wanted) || c.key.startsWith(wanted))
+    .filter((c) => !wanted || c.name.toLowerCase().includes(wanted) || c.key.startsWith(wanted)
+      || personName(c.key).toLowerCase().includes(wanted)
+      || ((person(c.key) || {}).note || "").toLowerCase().includes(wanted))
     .sort((a, b) => (b.favorite - a.favorite) || order(a, b) || a.name.localeCompare(b.name));
   const total = data.contacts.length;
   $("contact-count").textContent = shown.length === total ? String(total) : `${shown.length} of ${total}`;
   const box = $("contacts");
   box.replaceChildren(...shown.map((c) => {
     const type = c.type && c.type !== "chat" ? `${KINDS[c.type] || c.type} · ` : "";
-    return button(c.id, c.name, `${type}${ago(c.heard)}${c.hops !== null ? " · " + hops(c.hops) : ""}`, 0,
-      !c.can_message, c.favorite);
+    const who = personName(c.key);
+    return button(c.id, who ? `${c.name} · ${who}` : c.name,
+      `${type}${ago(c.heard)}${c.hops !== null ? " · " + hops(c.hops) : ""}`, 0, !c.can_message, c.favorite);
   }));
   if (!shown.length) {
     box.append(el("p", "none", wanted || kind !== "all" ? "No contact matches." : "No contacts on the radio."));
@@ -195,8 +232,10 @@ function drawChat() {
   box.replaceChildren();
   $("chat-title").textContent = convo ? convo.name : "Pick a conversation";
   const c = contact(picked);
-  $("chat-info").textContent = c ? [KINDS[c.type] || c.type, ago(c.heard), hops(c.hops), c.key].filter(Boolean)
-    .join(" · ") : "";
+  const p = c && person(c.key);
+  $("chat-info").textContent = c ? [personName(c.key), KINDS[c.type] || c.type, ago(c.heard),
+    hops(c.hops), c.key].filter(Boolean).join(" · ") : "";
+  $("chat-info").title = (p && p.note) || "";
   $("empty").hidden = Boolean(convo && convo.messages.length);
   drawCompose(convo, c);
   drawStar(c);
@@ -291,6 +330,7 @@ async function load() {
   drawChat();
   drawActions();
   drawCheckins();
+  drawMapDm();
   loadBasemap();
   return true;
 }
@@ -463,8 +503,9 @@ function drawRadio() {
   $("radio-channels").replaceChildren(...r.channels.map((ch) => {
     const li = el("li", null);
     li.append(el("span", "row-name", ch.name), el("span", "row-sub", `slot ${ch.slot}`
-      + (ch.public ? " · everyone's" : "") + (ch.alert ? " · alerts go here" : "")));
-    if (!ch.public && !ch.alert) {
+      + (ch.public ? " · everyone's" : "") + (ch.alert ? " · alerts go here" : "")
+      + (ch.team ? ` · ${ch.team} team` : "")));
+    if (!ch.public && !ch.alert && !ch.team) {
       const b = el("button", "radio-button small warn", "Remove");
       b.type = "button";
       b.dataset.confirm = "Remove it?";
@@ -508,19 +549,34 @@ async function submitRadioForm(form, event) {
   if (event) event.preventDefault();
   const button = form.querySelector("button[type=submit]");
   if (button && confirmFirst(button)) return;
-  const title = form.closest(".card").querySelector("h2").firstChild.textContent.trim();
+  const title = form.dataset.title || form.closest(".card").querySelector("h2").firstChild.textContent.trim();
   if (await radio(form.dataset.action, formParams(form), title, button) && form.dataset.action === "add_channel") {
     form.reset();
+    if (form.hasAttribute("data-closes")) showChannelForm(false);
   }
+}
+
+// The New or join form in the Channels tab.
+function showChannelForm(open) {
+  $("channel-form").hidden = !open;
+  $("channel-new").setAttribute("aria-expanded", String(open));
+  if (open) $("channel-form").elements.name.focus();
+  else $("channel-form").reset();
 }
 
 // --- the contact menu, for the contact picked
 
 function drawMenu() {
-  const c = contact(picked);
   const r = data.radio;
+  $("channel-new").hidden = !r;
+  const ch = r && r.channels.find((x) => x.id === picked);
+  if (ch) {
+    drawChannelMenu(ch);
+    return;
+  }
+  const c = contact(picked);
   const role = c && r ? r.logged_in[c.key] : undefined;
-  const key = c ? `${c.id}|${c.type}|${role || ""}` : "";
+  const key = c ? `${c.id}|${c.type}|${role || ""}|${JSON.stringify(person(c.key))}` : "";
   $("contact-menu").hidden = !c || !r;
   if (key === menuFor) return;
   menuFor = key;
@@ -586,13 +642,121 @@ function drawMenu() {
   } else {
     add("Telemetry", "telemetry");
   }
-  items.push(el("hr", null));
+  items.push(el("hr", null), detailsForm(c), el("hr", null));
   add("Find a path", "find_path");
   add("Trace the path", "trace");
   add("Reset the path", "reset_path");
   add("Share nearby", "share");
   add("Contact card", "card");
   add("Remove from the radio", "remove_contact", { warn: true, confirm: "Remove it? Click again" });
+  $("contact-actions").replaceChildren(...items);
+}
+
+// Who is behind a contact, kept on this computer: first name, last name and a note.
+function detailsForm(c) {
+  const p = person(c.key) || {};
+  const form = el("form", "menu-login");
+  form.append(el("p", "menu-note", "Who this is (kept on this computer)"));
+  const field = (label, name, value) => {
+    const wrap = el("label", null, label);
+    const input = el("input", null);
+    input.type = "text";
+    input.name = name;
+    input.maxLength = 40;
+    input.autocomplete = "off";
+    input.value = value || "";
+    wrap.append(input);
+    form.append(wrap);
+  };
+  field("First name", "first", p.first);
+  field("Last name", "last", p.last);
+  const wrap = el("label", null, "Note");
+  const note = el("textarea", null);
+  note.name = "note";
+  note.rows = 3;
+  note.maxLength = 500;
+  note.value = p.note || "";
+  note.placeholder = "Role, phone, where they're stationed…";
+  wrap.append(note);
+  form.append(wrap);
+  const save = el("button", "menu-item", "Save");
+  save.type = "submit";
+  const why = el("p", "menu-note bad");
+  form.append(save, why);
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const body = { to: c.id, first: form.elements.first.value, last: form.elements.last.value, note: note.value };
+    save.disabled = true;
+    try {
+      const res = await fetch("/api/person", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+      });
+      if (res.status === 403) {
+        signedOut();
+        return;
+      }
+      if (!res.ok) {
+        why.textContent = (await res.json().catch(() => ({}))).error || "Couldn't save them.";
+        return;
+      }
+      $("contact-menu").open = false;
+      await load();
+    } catch (err) {
+      why.textContent = "Can't reach the bot. Is it running?";
+    } finally {
+      save.disabled = false;
+    }
+  });
+  return form;
+}
+
+// A channel's menu: what kind it is, its key if it's private, and Remove.
+function drawChannelMenu(ch) {
+  const key = `ch|${ch.slot}|${ch.name}|${ch.key || ""}|${ch.public}|${ch.alert}|${ch.team}`;
+  $("contact-menu").hidden = false;
+  if (key === menuFor) return;
+  menuFor = key;
+  $("contact-menu").open = false;
+  const items = [el("p", "menu-note", ch.public ? `Public, everyone's · slot ${ch.slot}`
+    : ch.private ? `Private · slot ${ch.slot}: only radios with its key hear it`
+      : `Hashtag · slot ${ch.slot}: anyone who knows the name can join`)];
+  if (ch.alert) items.push(el("p", "menu-note", "The alerts go here."));
+  if (ch.team) {
+    const note = el("p", "menu-note", `The ${ch.team} team's channel, joined at startup ([[teams]] in config.toml).`);
+    if (teamColor(ch.team)) note.style.color = teamColor(ch.team);
+    items.push(note);
+  }
+  if (ch.private) {
+    const show = el("button", "menu-item", "Show the key");
+    show.type = "button";
+    show.addEventListener("click", () => {
+      const copy = el("button", "menu-item", "Copy the key");
+      copy.type = "button";
+      copy.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(ch.key);
+          copy.textContent = "Copied";
+        } catch (e) {
+          copy.textContent = "Couldn't copy: select it above";
+        }
+      });
+      show.replaceWith(el("p", "menu-key", ch.key), copy);
+    });
+    items.push(show);
+  }
+  if (!ch.public && !ch.alert && !ch.team) {
+    items.push(el("hr", null));
+    const remove = el("button", "menu-item warn", "Remove from the radio");
+    remove.type = "button";
+    remove.dataset.confirm = "Remove it? Click again";
+    remove.addEventListener("click", async () => {
+      if (confirmFirst(remove)) return;
+      if (await radio("remove_channel", { slot: ch.slot }, `Remove channel ${ch.name}`, remove)) {
+        $("contact-menu").open = false;
+      }
+    });
+    items.push(remove);
+  }
   $("contact-actions").replaceChildren(...items);
 }
 
@@ -758,19 +922,170 @@ function drawMap() {
     if (home && !view) view = { ...home };
   }
   drawCheckinMarks();
+  drawRepeaterMarks();
   applyView();
+}
+
+// Check-ins at the same spot (within about 10 m), stacked one above another
+// on the page so each pin and name shows, each joined to the spot by a line.
+const STACK_PX = 24; // between stacked pins, on the page
+let repeatersDrawn = "";
+let pickedRepeater = null; // the id of the repeater last picked from a list, marked in the next one
+
+// The repeaters the radio knows where they are (from their adverts): a triangle each, under the pins.
+function drawRepeaterMarks() {
+  if (!projection || !data) return;
+  const repeaters = hiddenGroups.has(REPEATER_GROUP) ? [] : data.contacts
+    .filter((c) => c.type === "repeater" && c.lat !== null && c.lat !== undefined);
+  const key = JSON.stringify([repeaters.map((r) => [r.id, r.lat, r.lon, r.name, r.heard, r.hops]), projection]);
+  if (key === repeatersDrawn) return;
+  repeatersDrawn = key;
+  $("map-repeaters").replaceChildren(...repeaters.map((r) => {
+    const [x, y] = place(r.lon, r.lat);
+    const g = svg("g", { class: "repeater" + (r.id === openGroup ? " open" : ""), "data-id": r.id,
+      "data-x": x, "data-y": y });
+    g.append(svg("title", {}, [r.name, "repeater", ago(r.heard), hops(r.hops)].filter(Boolean).join(" · ")));
+    g.append(svg("circle", { class: "hit", r: HIT_PX }), svg("path", { d: "M0,-6 L5.5,4 L-5.5,4 Z" }));
+    return g;
+  }));
+  applyView();
+}
+
+// Repeaters whose triangles would overlap on the page share one, with a
+// count; grouped again at each pan and zoom, so zooming in splits them.
+const GROUP_PX = 14;
+const HIT_PX = 13; // a click this near a triangle, on the page, is on it
+const MAX_REPEATER_ZOOM = 64; // times the whole map: street level
+let openGroup = null; // the ids in the group whose list shows, as one string
+
+function groupRepeaters(u) {
+  const groups = [];
+  for (const g of $("map-repeaters").children) {
+    const x = Number(g.dataset.x);
+    const y = Number(g.dataset.y);
+    const near = groups.find((grp) => Math.hypot(grp.x - x, grp.y - y) < GROUP_PX * u);
+    if (near) {
+      near.members.push(g);
+      near.x += (x - near.x) / near.members.length; // the middle of them
+      near.y += (y - near.y) / near.members.length;
+    } else {
+      groups.push({ x, y, members: [g] });
+    }
+  }
+  const marks = [];
+  for (const grp of groups) {
+    const single = grp.members.length === 1;
+    for (const g of grp.members) {
+      g.classList.toggle("grouped", !single);
+      g.setAttribute("transform", `translate(${g.dataset.x} ${g.dataset.y}) scale(${u})`);
+    }
+    if (single) continue;
+    const ids = grp.members.map((g) => g.dataset.id).join(" ");
+    const mark = svg("g", { class: "repeater-group" + (ids === openGroup ? " open" : ""), "data-ids": ids,
+      transform: `translate(${grp.x.toFixed(2)} ${grp.y.toFixed(2)}) scale(${u})` });
+    mark.append(svg("title", {}, `${grp.members.length} repeaters: click for the list`));
+    mark.append(svg("circle", { class: "hit", r: HIT_PX }), svg("path", { d: "M0,-7 L6.5,4.5 L-6.5,4.5 Z" }),
+      svg("text", { x: 8, dy: "0.35em" }, String(grp.members.length)));
+    marks.push(mark);
+  }
+  $("map-repeater-groups").replaceChildren(...marks);
+  placeRepeaterList();
+}
+
+// The triangle on the map for these ids (space-separated): a group's, or a lone repeater's.
+function repeaterMark(ids) {
+  return [...$("map-repeater-groups").children].find((g) => g.dataset.ids === ids)
+    || [...$("map-repeaters").children].find((g) => g.dataset.id === ids && !g.classList.contains("grouped"));
+}
+
+function markOpen() {
+  for (const g of $("map-repeater-groups").children) g.classList.toggle("open", g.dataset.ids === openGroup);
+  for (const g of $("map-repeaters").children) g.classList.toggle("open", g.dataset.id === openGroup);
+}
+
+// The list of the repeaters under a triangle (one, or a group's), over it; null closes it.
+function showRepeaterList(ids) {
+  openGroup = ids;
+  const box = $("repeater-list");
+  markOpen();
+  if (!ids) {
+    box.hidden = true;
+    return;
+  }
+  const wanted = new Set(ids.split(" "));
+  const repeaters = data.contacts.filter((c) => wanted.has(c.id)).sort((a, b) => a.name.localeCompare(b.name));
+  $("repeater-list-title").textContent = repeaters.length === 1 ? "Repeater" : `${repeaters.length} repeaters here`;
+  $("repeater-list-items").replaceChildren(...repeaters.map((r) => {
+    const li = el("li", null);
+    const b = el("button", r.id === pickedRepeater && repeaters.length > 1 ? "current" : null, r.name);
+    b.type = "button";
+    b.title = "Zoom in to it";
+    b.append(el("span", "sub", [ago(r.heard), hops(r.hops)].filter(Boolean).join(" · ") || "repeater"));
+    b.addEventListener("click", () => {
+      showRepeaterList(null);
+      pickedRepeater = r.id;
+      // In until it's on its own, but not past street level (repeaters on one tower never come apart);
+      // then its list opens again there: just it, or those still together.
+      let zoom = Math.min(Math.max(home ? home.w / view.w * 2.5 : 8, 8), MAX_REPEATER_ZOOM);
+      for (;;) {
+        centerOn(r.lon, r.lat, zoom);
+        applyView();
+        const mark = [...$("map-repeaters").children].find((g) => g.dataset.id === r.id);
+        if (!mark || !mark.classList.contains("grouped") || zoom >= MAX_REPEATER_ZOOM) break;
+        zoom = Math.min(zoom * 2, MAX_REPEATER_ZOOM);
+      }
+      const group = [...$("map-repeater-groups").children].find((g) => g.dataset.ids.split(" ").includes(r.id));
+      if (group) showRepeaterList(group.dataset.ids);
+      else if (repeaterMark(r.id)) showRepeaterList(r.id);
+    });
+    li.append(b);
+    return li;
+  }));
+  box.hidden = false;
+  placeRepeaterList();
+}
+
+function placeRepeaterList() {
+  const box = $("repeater-list");
+  if (box.hidden || !openGroup) return;
+  const mark = repeaterMark(openGroup);
+  if (!mark) { // the map moved, and the group isn't the same group any more
+    showRepeaterList(null);
+    return;
+  }
+  const at = mark.querySelector("path").getBoundingClientRect();
+  const area = $("map-box").getBoundingClientRect();
+  const half = box.offsetWidth / 2;
+  box.style.left = `${Math.min(Math.max(at.left + at.width / 2 - area.left, half + 8), area.width - half - 8)}px`;
+  box.style.top = `${Math.max(at.top - area.top, box.offsetHeight + 22)}px`;
 }
 
 function drawCheckinMarks() {
   if (!projection) return;
-  $("map-checkins").replaceChildren(...(data.checkins || []).slice().reverse().map((c) => {
+  const checkins = (data.checkins || []).filter(shown).reverse();
+  const spots = new Map();
+  for (const c of checkins) {
+    const spot = `${c.lat.toFixed(4)},${c.lon.toFixed(4)}`;
+    if (!spots.has(spot)) spots.set(spot, []);
+    spots.get(spot).push(c.id);
+  }
+  $("map-checkins").replaceChildren(...checkins.map((c) => {
     const [x, y] = place(c.lon, c.lat);
-    const g = svg("g", { class: "mark" + (c.id === pickedCheckin ? " picked" : ""),
+    const color = checkinColor(c);
+    const same = spots.get(`${c.lat.toFixed(4)},${c.lon.toFixed(4)}`);
+    const g = svg("g", { class: "mark" + (c.id === pickedCheckin ? " picked" : ""), "data-id": c.id,
+      "data-x": x, "data-y": y, "data-stack": same.indexOf(c.id) - (same.length - 1) / 2,
       transform: `translate(${x.toFixed(2)} ${y.toFixed(2)})` });
-    g.append(svg("title", {}, [c.name, c.near, when(c.time), `${c.lat}, ${c.lon}`].filter(Boolean).join(" · ")));
+    if (same.length > 1) g.append(svg("line", { class: "leader", x1: 0, y1: 0, x2: 0, y2: 0 }));
+    if (color) g.style.setProperty("--pin", color); // not a style attribute: the page's CSP refuses those
+    g.append(svg("title", {}, [c.name, personName(c.key), c.near, when(c.time), `${c.lat}, ${c.lon}`]
+      .filter(Boolean).join(" · ")));
     g.append(svg("circle", { r: 1, class: "ring" }), svg("circle", { r: 1, class: "dot" }));
     g.append(svg("text", { x: 0, dx: "0.8em", dy: "0.35em" }, c.name));
-    g.addEventListener("click", () => pickCheckin(c.id, false));
+    g.addEventListener("click", () => {
+      pickCheckin(c.id, false);
+      openMapDm(c.id);
+    });
     return g;
   }));
 }
@@ -786,6 +1101,14 @@ function applyView() {
   for (const c of $("map-towns").querySelectorAll("circle")) c.setAttribute("r", 2.5 * u);
   for (const c of $("map-checkins").querySelectorAll(".dot")) c.setAttribute("r", 5.5 * u);
   for (const c of $("map-checkins").querySelectorAll(".ring")) c.setAttribute("r", 10 * u);
+  groupRepeaters(u);
+  for (const g of $("map-checkins").children) {
+    const dy = Number(g.dataset.stack) * STACK_PX * u;
+    g.setAttribute("transform", `translate(${Number(g.dataset.x).toFixed(2)} ${(Number(g.dataset.y) + dy).toFixed(2)})`);
+    const leader = g.querySelector(".leader");
+    if (leader) leader.setAttribute("y1", -dy);
+  }
+  drawMapDm();
   // More towns as the map is zoomed in, the biggest first.
   const zoom = home ? home.w / view.w : 1;
   const towns = $("map-towns").children;
@@ -833,34 +1156,204 @@ function pickCheckin(id, center) {
   applyView();
 }
 
-// How radios check in: on the [checkins] channel, or not at all.
-function drawCheckinNote(channel) {
-  const note = $("checkin-note");
-  if (!channel) {
-    note.replaceChildren("No check-ins: set ", el("code", "", "[checkins] channel"),
-      " in config.toml to take them on a channel.");
+// --- a direct message to a check-in, in a box over its pin
+
+let mapDm = null; // {checkin: id, to: "dm<key prefix>" or null, sent: whether one went}
+let mapDmSending = false;
+
+function openMapDm(id) {
+  const c = (data.checkins || []).find((x) => x.id === id);
+  if (!c) return;
+  const to = c.key ? `dm${c.key}` : null;
+  mapDm = { checkin: id, to, sent: false };
+  const box = $("map-dm");
+  box.hidden = false;
+  const p = person(c.key) || {};
+  $("map-dm-title").textContent = c.name; // the node's name
+  $("map-dm-person").textContent = personName(c.key);
+  $("map-dm-about").textContent = p.note || "";
+  $("map-dm-text").value = "";
+  $("map-dm-note").className = "map-dm-note";
+  drawMapDm();
+  if (!$("map-dm-text").disabled) $("map-dm-text").focus();
+}
+
+function closeMapDm() {
+  mapDm = null;
+  $("map-dm").hidden = true;
+}
+
+// What the box says and allows, and where it sits: over the pin, wherever the map has moved it.
+function drawMapDm() {
+  if (!mapDm) return;
+  const box = $("map-dm");
+  const c = (data.checkins || []).find((x) => x.id === mapDm.checkin);
+  const mark = [...$("map-checkins").children].find((g) => g.dataset.id === mapDm.checkin);
+  if (!c || !mark || $("map-panel").hidden) {
+    closeMapDm();
     return;
   }
-  note.replaceChildren("A radio checks in by posting its position on ", el("strong", "", channel), ", like ",
-    el("code", "", "32.35008, -99.77465"), ", and out by posting ", el("code", "", "checkout"),
-    ". The node answers there. Each radio's latest is kept until it checks out or you clear it.");
+  const who = mapDm.to && contact(mapDm.to);
+  const can = Boolean(who && who.can_message);
+  const input = $("map-dm-text");
+  input.disabled = !can || mapDmSending;
+  input.maxLength = data.limits.direct;
+  input.placeholder = can ? `Message ${c.name} as ${data.node}` : "";
+  $("map-dm-row").hidden = !can;
+  $("map-dm-send").hidden = !can;
+  $("map-dm-send").disabled = mapDmSending;
+  $("map-dm-counter").textContent = `${input.value.length}/${input.maxLength}`;
+  const note = $("map-dm-note");
+  if (!can) {
+    note.textContent = !who ? `${c.name} isn't a contact on the radio, so it can't be messaged directly.`
+      : `${c.name} is a ${KINDS[who.type] || who.type}, which doesn't take messages.`;
+  } else if (mapDm.sent && !note.classList.contains("bad")) {
+    const convo = find(mapDm.to);
+    const mine = convo ? convo.messages.filter((m) => m.own) : [];
+    const last = mine[mine.length - 1];
+    note.textContent = last ? `Last message: ${STATUS[last.status] || last.status || "sent"}` : "";
+  }
+  const pin = mark.querySelector(".dot").getBoundingClientRect();
+  const area = $("map-box").getBoundingClientRect();
+  const half = box.offsetWidth / 2;
+  const x = Math.min(Math.max(pin.left + pin.width / 2 - area.left, half + 8), area.width - half - 8);
+  const y = Math.max(pin.top - area.top, box.offsetHeight + 24);
+  box.style.left = `${x}px`;
+  box.style.top = `${y}px`;
+}
+
+async function sendMapDm(event) {
+  event.preventDefault();
+  const text = $("map-dm-text").value.trim();
+  if (!mapDm || !mapDm.to || !text || mapDmSending) return;
+  const note = $("map-dm-note");
+  mapDmSending = true;
+  drawMapDm();
+  try {
+    const res = await fetch("/api/send", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to: mapDm.to, text }),
+    });
+    if (res.status === 403) {
+      signedOut();
+      return;
+    }
+    const answer = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      note.className = "map-dm-note bad";
+      note.textContent = answer.error || "Couldn't send it.";
+      return;
+    }
+    note.className = "map-dm-note";
+    $("map-dm-text").value = "";
+    if (mapDm) mapDm.sent = true;
+    await load();
+  } catch (e) {
+    note.className = "map-dm-note bad";
+    note.textContent = "Can't reach the bot. Is it running?";
+  } finally {
+    mapDmSending = false;
+    drawMapDm();
+    if (mapDm) $("map-dm-text").focus();
+  }
+}
+
+// --- which check-ins show: a box for the public check-in channel, one for each team, and All
+
+const PUBLIC_GROUP = "public";
+const REPEATER_GROUP = "repeaters";
+let hiddenGroups = new Set(); // the groups unticked; kept as hidden, so a new team shows until unticked
+try { hiddenGroups = new Set(JSON.parse(localStorage.getItem("map-hidden") || "[]")); } catch (e) { /* none */ }
+let filtersDrawn = "";
+
+// A check-in's group: "team:<name>" for a team channel's, or the public one.
+function checkinGroup(c) {
+  const team = c.team === true ? c.via : c.team; // true: recorded before teams had names
+  return team ? `team:${team}` : PUBLIC_GROUP;
+}
+
+function shown(c) {
+  return !hiddenGroups.has(checkinGroup(c));
+}
+
+function filterGroups() {
+  const checkins = (data && data.checkins) || [];
+  const groups = [];
+  if (data && data.checkin_channel || checkins.some((c) => checkinGroup(c) === PUBLIC_GROUP)) {
+    groups.push({ id: PUBLIC_GROUP, name: (data && data.checkin_channel) || "Other channels" });
+  }
+  for (const t of (data && data.teams) || []) groups.push({ id: `team:${t.name}`, name: t.name, color: t.color });
+  if (data && data.contacts.some((c) => c.type === "repeater" && c.lat !== null && c.lat !== undefined)) {
+    groups.push({ id: REPEATER_GROUP, name: "Repeaters", color: "var(--sky)" });
+  }
+  return groups;
+}
+
+function setHidden(groups) {
+  hiddenGroups = new Set(groups);
+  try { localStorage.setItem("map-hidden", JSON.stringify([...hiddenGroups])); } catch (e) { /* private window */ }
+  filtersDrawn = "";
+  checkinsDrawn = "";
+  drawCheckins();
+  if (!$("map-panel").hidden) drawRepeaterMarks();
+}
+
+function drawMapFilters() {
+  const groups = filterGroups();
+  const key = JSON.stringify([groups, [...hiddenGroups]]);
+  if (key === filtersDrawn) return;
+  filtersDrawn = key;
+  $("map-filters").hidden = groups.length < 2; // nothing to choose between
+  const box = (label, checked, color, onChange) => {
+    const wrap = el("label", null);
+    const input = el("input", null);
+    input.type = "checkbox";
+    input.checked = checked;
+    input.addEventListener("change", () => onChange(input.checked));
+    if (color) wrap.style.setProperty("--box", color); // CSSOM: the page's CSP refuses style attributes
+    wrap.append(input, el("span", "swatch"), label);
+    return [wrap, input];
+  };
+  const showing = groups.filter((g) => !hiddenGroups.has(g.id));
+  const [allBox, all] = box("All", showing.length === groups.length, "var(--text)", (on) => {
+    setHidden(on ? [] : groups.map((g) => g.id));
+  });
+  all.indeterminate = showing.length > 0 && showing.length < groups.length;
+  allBox.querySelector(".swatch").remove();
+  const boxes = groups.map((g) => box(g.name, !hiddenGroups.has(g.id), g.color, (on) => {
+    const hidden = new Set(hiddenGroups);
+    if (on) hidden.delete(g.id); else hidden.add(g.id);
+    setHidden([...hidden]);
+  })[0]);
+  $("map-filter-boxes").replaceChildren(allBox, ...boxes);
+  $("map-filter-summary").textContent = showing.length === groups.length ? "all"
+    : `${showing.length} of ${groups.length}`;
 }
 
 function drawCheckins() {
-  const checkins = (data && data.checkins) || [];
-  const key = JSON.stringify([checkins, pickedCheckin, Math.floor(Date.now() / 60000)]);
+  const every = (data && data.checkins) || [];
+  drawMapFilters();
+  if (!$("map-panel").hidden) drawRepeaterMarks(); // the radio's contacts change on their own
+  const checkins = every.filter(shown);
+  const key = JSON.stringify([checkins, pickedCheckin, Math.floor(Date.now() / 60000), data && data.people,
+    data && data.teams]);
   if (key === checkinsDrawn) return;
   checkinsDrawn = key;
-  drawCheckinNote(data && data.checkin_channel);
-  $("checkin-count").textContent = checkins.length ? String(checkins.length) : "";
+  $("checkin-count").textContent = !every.length ? "" : checkins.length === every.length ? String(every.length)
+    : `${checkins.length} of ${every.length}`;
   $("checkins").replaceChildren(...(checkins.length ? checkins.map((c) => {
     const li = el("li", "checkin" + (c.id === pickedCheckin ? " picked" : ""));
     const b = el("button", "item");
     b.type = "button";
     const label = el("span", "name");
-    label.append(el("span", "", c.name));
+    const who = personName(c.key);
+    label.append(el("span", "", who ? `${c.name} · ${who}` : c.name));
     if (c.near) label.append(el("span", "near", c.near));
-    label.append(el("span", "last", `${since(c.time)} · ${c.via}`));
+    const via = el("span", "last", `${since(c.time)} · `);
+    const viaName = el("span", "", c.team ? `${c.via} (team)` : c.via);
+    const color = checkinColor(c);
+    if (c.team && color) viaName.style.color = color;
+    via.append(viaName);
+    label.append(via);
     label.append(el("span", "last mono", `${c.lat.toFixed(5)}, ${c.lon.toFixed(5)}`));
     b.append(label);
     b.title = `Checked in ${when(c.time)}`;
@@ -876,9 +1369,30 @@ function drawCheckins() {
     });
     li.append(b, clear);
     return li;
-  }) : [el("li", "none", "No check-ins yet.")]));
+  }) : [el("li", "none", every.length ? "None shown: tick a box above." : "No check-ins yet.")]));
   if (!$("map-panel").hidden) drawCheckinMarks();
   applyView();
+}
+
+// Fit the view to one county, a little around it, moving there smoothly.
+const COUNTY_ZOOM_MS = 300;
+let zoomFrame = 0;
+
+function zoomToCounty(county) {
+  const b = county.getBBox();
+  const pad = Math.max(b.width, b.height) * 0.08;
+  const to = fitTo(b.x - pad, b.y - pad, b.x + b.width + pad, b.y + b.height + pad);
+  const from = { ...view };
+  const start = performance.now();
+  cancelAnimationFrame(zoomFrame);
+  const step = (now) => {
+    const t = Math.min(1, (now - start) / COUNTY_ZOOM_MS);
+    const ease = 1 - (1 - t) ** 3;
+    view = Object.fromEntries(Object.keys(to).map((k) => [k, from[k] + (to[k] - from[k]) * ease]));
+    applyView();
+    if (t < 1) zoomFrame = requestAnimationFrame(step);
+  };
+  zoomFrame = requestAnimationFrame(step);
 }
 
 // The name of the county at a point on the page, in large letters beside it, whatever the zoom.
@@ -912,13 +1426,14 @@ function setUpMap() {
   const map = $("map");
   const pointers = new Map();
   let pinch = 0;
-  let tap = null; // where a finger went down, while it may be a tap
+  let tap = null; // where the pointer went down, while it may be a click or a tap rather than a drag
   const toMap = (e) => {
     const r = map.getBoundingClientRect();
     return [view.x + (e.clientX - r.left) / r.width * view.w, view.y + (e.clientY - r.top) / r.height * view.h];
   };
   map.addEventListener("pointerdown", (e) => {
     if (!view || e.target.closest(".mark")) return; // a check-in is clicked, not dragged
+    cancelAnimationFrame(zoomFrame); // the map's yours again
     hideCounty();
     tap = pointers.size ? null : [e.clientX, e.clientY];
     pointers.set(e.pointerId, [e.clientX, e.clientY]);
@@ -955,9 +1470,19 @@ function setUpMap() {
     if (!pointers.size) map.classList.remove("dragging");
   };
   map.addEventListener("pointerup", (e) => {
+    const clicked = Boolean(tap) && pointers.size === 1 && pointers.has(e.pointerId);
     up(e);
     // A finger has no hover, so a tap on a county shows its name.
     if (e.pointerType !== "touch" || tap) showCounty(e.clientX, e.clientY);
+    // A click or tap on a repeater's triangle, not a drag, lists it (a group's, them); on a county, zooms to it.
+    const at = clicked && document.elementFromPoint(e.clientX, e.clientY);
+    const repeater = at && at.closest("#map .repeater");
+    const group = at && at.closest("#map .repeater-group");
+    if (clicked) {
+      const ids = group ? group.dataset.ids : repeater ? repeater.dataset.id : null;
+      showRepeaterList(ids && ids !== openGroup ? ids : null);
+    }
+    if (clicked && !repeater && !group && hovered) zoomToCounty(hovered);
     tap = null;
   });
   map.addEventListener("pointercancel", (e) => { up(e); tap = null; });
@@ -965,6 +1490,7 @@ function setUpMap() {
   map.addEventListener("wheel", (e) => {
     if (!view) return;
     e.preventDefault();
+    cancelAnimationFrame(zoomFrame);
     zoomBy(e.deltaY < 0 ? 1.25 : 0.8, ...toMap(e));
     showCounty(e.clientX, e.clientY);
   }, { passive: false });
@@ -1120,6 +1646,9 @@ for (const b of document.querySelectorAll(".radio-button[data-action]")) {
     radio(b.dataset.action, b.dataset.to ? { to: b.dataset.to } : {}, b.dataset.label || b.textContent, b);
   });
 }
+$("channel-new").addEventListener("click", () => showChannelForm($("channel-form").hidden));
+$("channel-cancel").addEventListener("click", () => showChannelForm(false));
+$("channel-form").addEventListener("keydown", (e) => { if (e.key === "Escape") showChannelForm(false); });
 $("preset").addEventListener("change", () => { $("custom-radio").hidden = Boolean($("preset").value); });
 $("wx-cancel").addEventListener("click", () => showWx(false));
 $("wx-form").addEventListener("submit", async (event) => {
@@ -1148,5 +1677,13 @@ $("text").addEventListener("input", () => {
   $("counter").textContent = `${$("text").value.length}/${limit}`;
 });
 $("search").addEventListener("input", () => { if (data) drawContacts(); });
+$("map-dm").addEventListener("submit", sendMapDm);
+$("map-dm-cancel").addEventListener("click", closeMapDm);
+$("map-dm").addEventListener("keydown", (e) => { if (e.key === "Escape") closeMapDm(); });
+$("map-dm-text").addEventListener("input", () => {
+  $("map-dm-note").className = "map-dm-note";
+  if (!mapDm || !mapDm.sent) $("map-dm-note").textContent = "";
+  $("map-dm-counter").textContent = `${$("map-dm-text").value.length}/${$("map-dm-text").maxLength}`;
+});
 $("back").addEventListener("click", () => document.querySelector(".layout").classList.remove("open"));
 refresh();

@@ -51,6 +51,13 @@ class ConsoleChatTest(unittest.IsolatedAsyncioTestCase):
                           ("Sam", "chat", None, None, True, False)])
         self.assertEqual((contacts[1]["id"], contacts[1]["key"]), ("dm" + DANA, DANA))
 
+    def test_where_contacts_say_they_are(self):
+        self.radio.details[full_key(RELAY)].update(adv_lat=32.4512345678, adv_lon=-99.7312345678)
+        self.radio.details[full_key(DANA)].update(adv_lat=0.0, adv_lon=0.0)  # doesn't share it
+        self.radio.details[full_key(SAM)].update(adv_lat=123.0, adv_lon=-99.0)  # not a place
+        spots = {c["name"]: (c["lat"], c["lon"]) for c in self.chat.contacts()}
+        self.assertEqual(spots, {"Hilltop": (32.451235, -99.731235), "Dana": (None, None), "Sam": (None, None)})
+
     async def test_snapshot_has_the_contacts_and_limits(self):
         snap = self.chat.snapshot()
         self.assertEqual(snap["node"], "test-node")
@@ -90,6 +97,17 @@ class ConsoleChatTest(unittest.IsolatedAsyncioTestCase):
         await self.settle()
         self.assertEqual(self.messages("ch0")[0]["status"], "failed")
         self.assertIn("not sent: the radio refused it", self.out.getvalue())
+
+    async def test_the_team_channel_is_recorded(self):
+        recorded = []
+        self.chat.team_log = SimpleNamespace(sent=lambda slot, text, ok: slot == 3 and not recorded.append((text, ok)))
+        self.chat.send("ch3", "Net at 7")
+        await self.settle()
+        self.radio.channel_result = event(EventType.ERROR, {"reason": "busy"})
+        self.chat.send("ch3", "lost")
+        self.chat.send("ch0", "not the team's")
+        await self.settle()
+        self.assertEqual(recorded, [("Net at 7", True), ("lost", False)])
 
     async def test_to_a_contact(self):
         self.assertIsNone(self.chat.send("dm" + DANA.upper(), "Are you on the net?"))
