@@ -78,6 +78,36 @@ function checkinColor(c) {
   return teamColor(c.team === true ? c.via : c.team); // true: recorded before teams had names
 }
 
+// A contact's team check-ins (by key, or by name if the check-in has none), in the order of [[teams]].
+// A check-in on the [checkins] channel isn't a team's.
+function teamCheckins(c) {
+  if (!c || !data || !data.checkins) return [];
+  const order = ((data && data.teams) || []).map((t) => t.name);
+  const teamOf = (k) => (k.team === true ? k.via : k.team);
+  return data.checkins
+    .filter((k) => checkinColor(k) && (k.key ? k.key === c.key : k.name === c.name))
+    .sort((a, b) => order.indexOf(teamOf(a)) - order.indexOf(teamOf(b)))
+    .map((k) => ({ team: teamOf(k), color: checkinColor(k), time: k.time }));
+}
+
+// A dot in its team's color after a contact's name, for each team it's checked in on; hover says which.
+function teamDots(b, c) {
+  const teams = teamCheckins(c);
+  if (!teams.length) return b;
+  const dots = el("span", "team-dots");
+  for (const t of teams) {
+    const dot = el("span", "team-dot");
+    dot.style.setProperty("--dot", t.color); // CSSOM: the page's CSP refuses style attributes
+    dots.append(dot);
+  }
+  dots.setAttribute("role", "img");
+  const said = teams.map((t) => `${t.team} (${ago(t.time).replace(/^heard /, "")})`).join(", ");
+  dots.setAttribute("aria-label", `Checked in on ${said}`);
+  b.title = `Checked in on ${said}`;
+  b.querySelector(".name > span").append(dots);
+  return b;
+}
+
 // Every conversation the page can show: channels, direct messages, and a
 // contact with no messages yet (an empty conversation, to start one).
 function find(id) {
@@ -137,7 +167,7 @@ function drawList() {
   channels.replaceChildren(...data.channels.map(channelButton));
   if (!data.channels.length) channels.append(el("p", "none", "No channels on the radio."));
   const direct = $("direct");
-  direct.replaceChildren(...data.direct.map(convoButton));
+  direct.replaceChildren(...data.direct.map((convo) => teamDots(convoButton(convo), contact(convo.id))));
   if (!data.direct.length) direct.append(el("p", "none", "None since the bot started."));
   drawContacts();
   drawTabs();
@@ -208,8 +238,8 @@ function drawContacts() {
   box.replaceChildren(...shown.map((c) => {
     const type = c.type && c.type !== "chat" ? `${KINDS[c.type] || c.type} · ` : "";
     const who = personName(c.key);
-    return button(c.id, who ? `${c.name} · ${who}` : c.name,
-      `${type}${ago(c.heard)}${c.hops !== null ? " · " + hops(c.hops) : ""}`, 0, !c.can_message, c.favorite);
+    return teamDots(button(c.id, who ? `${c.name} · ${who}` : c.name,
+      `${type}${ago(c.heard)}${c.hops !== null ? " · " + hops(c.hops) : ""}`, 0, !c.can_message, c.favorite), c);
   }));
   if (!shown.length) {
     box.append(el("p", "none", wanted || kind !== "all" ? "No contact matches." : "No contacts on the radio."));
@@ -223,6 +253,48 @@ function drawStar(c) {
   star.textContent = c.favorite ? "★ Favorite" : "☆ Favorite";
   star.setAttribute("aria-pressed", String(c.favorite));
   star.title = c.favorite ? "Remove from favorites (kept on the radio)" : "Add to favorites (kept on the radio)";
+}
+
+const GROUP_SECONDS = 5 * 60;
+
+function day(t) {
+  return new Date(t * 1000).toDateString();
+}
+
+function clock(t) {
+  return new Date(t * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+// "Today", "Yesterday", or the date, over the messages of that day.
+function dayName(t) {
+  const d = new Date(t * 1000);
+  const today = new Date();
+  if (d.toDateString() === today.toDateString()) return "Today";
+  if (d.toDateString() === new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1).toDateString()) {
+    return "Yesterday";
+  }
+  return d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric",
+    year: d.getFullYear() === today.getFullYear() ? undefined : "numeric" });
+}
+
+// Whether a message names this node (as "@[name]" or plainly), any case.
+function mentions(text) {
+  const name = data && data.node && data.node.trim().toLowerCase();
+  return Boolean(name) && (text || "").toLowerCase().includes(name);
+}
+
+// Who sent a message, with the name from their contact details if there are any: "First Last (radio)".
+// In a direct conversation that's its contact; on a channel, the one contact going by that name.
+function senderLabel(m, convo) {
+  const name = m.sender || "(no name)";
+  if (m.own) return name;
+  let c = convo.id.startsWith("dm") ? contact(convo.id) : undefined;
+  if (!c && m.sender && data) {
+    const same = data.contacts.filter((k) => k.name === m.sender);
+    if (same.length === 1) c = same[0];
+  }
+  const who = c && personName(c.key);
+  return who ? `${who} (${name})` : name;
 }
 
 function drawChat() {
@@ -241,11 +313,19 @@ function drawChat() {
   drawStar(c);
   if (data) drawMenu();
   if (!convo) return;
+  let prev = null;
   for (const m of convo.messages) {
-    const li = el("li", m.own ? "msg own" : "msg");
-    li.append(el("div", "who", m.sender || "(no name)"));
+    if (!prev || day(prev.time) !== day(m.time)) box.append(el("li", "day", dayName(m.time)));
+    // Back-to-back messages from one sender, a few minutes apart, share the sender's name.
+    const follows = prev && day(prev.time) === day(m.time) && prev.own === m.own && prev.sender === m.sender
+      && m.time - prev.time < GROUP_SECONDS;
+    const mention = !m.own && mentions(m.text);
+    const li = el("li", ["msg", m.own && "own", follows && "follows", mention && "mention"].filter(Boolean).join(" "));
+    if (!follows) li.append(el("div", "who", senderLabel(m, convo)));
+    if (mention) li.title = `Mentions ${data.node}`;
     li.append(el("div", "text", m.text));
-    const meta = [when(m.time)];
+    prev = m;
+    const meta = [clock(m.time)];
     if (!m.own && hops(m.hops)) meta.push(hops(m.hops));
     if (m.snr !== null && m.snr !== undefined) meta.push(`SNR ${m.snr}`);
     const line = el("div", "meta", meta.join(" · "));

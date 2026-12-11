@@ -7,7 +7,15 @@ change how the bot is configured).
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-11
+
 ### Added
+- In the console's Contacts tab, a contact checked in on team channels has
+  a dot in each team's color after its name.
+- Console conversations: a sender with contact details shows as "First Last
+  (radio name)"; messages are under a line for their day; back-to-back
+  messages from one sender share one name; and messages that name this node
+  are edged in orange.
 - The console's Channels tab adds channels: **New or join…** starts a
   private channel (with a new key) or joins one with the key you were given,
   or adds a hashtag channel. A channel's **Actions** show a private
@@ -1113,6 +1121,7 @@ release.
 6. Optionally, run it as a service: see "Running as a systemd Service on
    Linux" in the wiki.
 
+[1.9.0]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v1.9.0
 [1.8.0]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v1.8.0
 [1.7.0]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v1.7.0
 [1.6.0]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v1.6.0
