@@ -7,6 +7,8 @@ change how the bot is configured).
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-11
+
 ### Added
 - `meshup`, `meshdown` and `meshlog`, next to `mesh-contingency-console` in
   `.venv/bin`: start the bot's service, stop it (which frees the radio for
@@ -1075,6 +1077,7 @@ release.
 6. Optionally, run it as a service: see "Running as a systemd Service on
    Linux" in the wiki.
 
+[1.8.0]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v1.8.0
 [1.7.0]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v1.7.0
 [1.6.0]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v1.6.0
 [1.5.0]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v1.5.0

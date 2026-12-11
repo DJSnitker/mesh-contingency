@@ -1,6 +1,6 @@
 # Roadmap
 
-Status: 1.7.0 released (2026-12-11: `forecast` and `verse`, with an offline Bible, for anyone, and `shutdown` for admins; 1.6.0 on 2026-12-04: the console runs the radio, with admin buttons, and has check-ins on a channel and an offline map with cross streets; 1.5.0 on 2026-12-03: the console sends as the node, with contacts, favorites and tabs; 1.4.1 on 2026-12-02: `wx` gives alert end times, most severe first, feels like, humidity, poor visibility and the forecast; 1.3.0 on 2026-12-01: a read-only console of the radio's conversations; 1.2.0 on 2026-11-30: `wx` for anyone and `status` for admins; 1.1.0 and 1.0.0 on 2026-11-23): weather alerts on the Public channel, or
+Status: 1.8.0 released (2026-12-11: `meshup`, `meshdown` and `meshlog`, and county names on hover on the map; 1.7.0 the same day: `forecast` and `verse`, with an offline Bible, for anyone, and `shutdown` for admins; 1.6.0 on 2026-12-04: the console runs the radio, with admin buttons, and has check-ins on a channel and an offline map with cross streets; 1.5.0 on 2026-12-03: the console sends as the node, with contacts, favorites and tabs; 1.4.1 on 2026-12-02: `wx` gives alert end times, most severe first, feels like, humidity, poor visibility and the forecast; 1.3.0 on 2026-12-01: a read-only console of the radio's conversations; 1.2.0 on 2026-11-30: `wx` for anyone and `status` for admins; 1.1.0 and 1.0.0 on 2026-11-23): weather alerts on the Public channel, or
 one you pick ([simplify.md](simplify.md)); next, NOAA Weather Radio (item 19)
 · Updated 2026-12-11
 
