@@ -59,7 +59,9 @@ It asks two questions, then installs everything without you:
 What it sets up:
 - the latest release in `~/mesh-contingency`, with the bot in a `.venv`;
 - `config.toml`, with your answers;
-- a systemd user service, so the bot starts at boot.
+- a systemd user service, so the bot starts at boot;
+- links in `~/.local/bin` to its commands ([`meshup`](#start-and-stop) and
+  the others), so they run by name.
 
 It never runs sudo. When a one-time step needs the computer's admin, it
 prints the command to run instead:
@@ -416,13 +418,9 @@ with the MeshCore app, stop the bot first:
 | `meshdown` | Stop it, until `meshup` or a reboot. No alerts are posted meanwhile |
 | `meshlog` | Watch its log: `Listening for direct messages` means it's ready |
 
-They're in the node folder's `.venv/bin`. To run them by name from anywhere,
-link them once into a folder on your PATH:
-
-```sh
-mkdir -p ~/.local/bin
-ln -s ~/mesh-contingency/.venv/bin/mesh{up,down,log} ~/.local/bin/
-```
+The installer links them, and `mesh-contingency-console`, into
+`~/.local/bin` so they run by name from anywhere (it says what to do if
+that folder isn't on your PATH). They're in the node folder's `.venv/bin`.
 
 To run it by hand instead of as a service, stop the service first:
 `.venv/bin/mesh-contingency` finds the radio by itself; `-p /dev/ttyUSB0`,
@@ -433,7 +431,7 @@ To run it by hand instead of as a service, stop the service first:
 ```sh
 systemctl --user disable --now mesh-contingency
 rm ~/.config/systemd/user/mesh-contingency.service
-rm -f ~/.local/bin/mesh{up,down,log}   # if you linked them
+rm -f ~/.local/bin/mesh{up,down,log,-contingency-console}
 systemctl --user daemon-reload
 rm -rf ~/mesh-contingency          # keep a copy of config.toml first if you want it
 ```

@@ -4,9 +4,10 @@
 #   curl -fsSL https://raw.githubusercontent.com/DJSnitker/mesh-contingency/main/install.sh | bash
 #
 # It checks out the latest release into ~/mesh-contingency, installs the bot
-# into a .venv there, copies the example config (never over your own), and
-# sets up the systemd user service. Run it again to update: your config and
-# saved data are left alone.
+# into a .venv there, copies the example config (never over your own), sets
+# up the systemd user service, and links the commands (meshup, meshdown,
+# meshlog, mesh-contingency-console) into ~/.local/bin. Run it again to
+# update: your config and saved data are left alone.
 #
 # No sudo: run it as the user the node will run as, never with sudo or as
 # root (it refuses). It never calls sudo itself either. A few one-time steps
@@ -137,6 +138,8 @@ main() {
     chmod 600 config.toml
 
     if [ "$service" = 1 ]; then install_service "$dir" "${#made[@]}"; fi
+
+    link_commands
 
     # What's left for you to do.
     say ""
@@ -466,6 +469,52 @@ install_service() {
         say "Restarting the service"
         systemctl --user restart mesh-contingency
     fi
+}
+
+# Links the commands into ~/.local/bin, so they run by name from anywhere.
+# Anything else by one of those names is left alone (another node's link, or
+# another program), except a link to a node that's gone. Runs in the node
+# folder; a problem here never stops the install.
+link_commands() {
+    local bin="$HOME/.local/bin" name target link found linked=()
+    if ! mkdir -p "$bin" 2>/dev/null; then
+        say "Couldn't make $bin, so the commands aren't linked: they're in $PWD/.venv/bin"
+        return 0
+    fi
+    for name in meshup meshdown meshlog mesh-contingency-console; do
+        target="$PWD/.venv/bin/$name"
+        link="$bin/$name"
+        [ -x "$target" ] || continue  # not in this version
+        found="$(readlink "$link" 2>/dev/null || true)"
+        if [ "$found" = "$target" ]; then
+            linked+=("$name")
+            continue
+        fi
+        if [ -e "$link" ] || { [ -L "$link" ] && [[ "$found" != */.venv/bin/"$name" ]]; }; then
+            say "Not linking $name: there's already a $link${found:+ (to $found)}"
+            continue
+        fi
+        found="$(command -v "$name" || true)"
+        if [ -n "$found" ] && [ "$found" != "$target" ]; then
+            say "Not linking $name: there's already a $found"
+            continue
+        fi
+        if ln -sfn "$target" "$link" 2>/dev/null; then
+            linked+=("$name")
+        else
+            say "Couldn't link $name into $bin: run it as $target"
+        fi
+    done
+    [ ${#linked[@]} -gt 0 ] || return 0
+    say "Commands, in $bin: ${linked[*]}"
+    case ":$PATH:" in
+        *":$bin:"*) ;;
+        *)
+            say "   $bin isn't on your PATH yet: log out and back in. If they still aren't found,"
+            say "   add it in your shell's settings (bash, zsh: export PATH=\"\$HOME/.local/bin:\$PATH\";"
+            say "   fish: fish_add_path ~/.local/bin)"
+            ;;
+    esac
 }
 
 main "$@"
