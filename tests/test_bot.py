@@ -67,6 +67,8 @@ advert = { permission = "admin" }
 status = { permission = "admin" }
 wx = { permission = "public" }
 forecast = { permission = "public" }
+verse = { permission = "public" }
+shutdown = { permission = "admin" }
 """
 CONFIG = ADMINS + COMMANDS
 
@@ -237,7 +239,7 @@ class MainTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([(m["text"], m["own"], m["status"]) for m in dana["messages"]], [
             ("Are you on the net?", True, "delivered"), ("yes, on my way", False, None),
             ("alert hi", False, None), ("help", False, None),
-            ("commands: help, wx, forecast. Send help <command> for usage", True, "delivered")])
+            ("commands: help, wx, forecast, verse. Send help <command> for usage", True, "delivered")])
         self.assertEqual([(m["text"], m["status"]) for m in data["channels"][0]["messages"]], [("Net at 7", "sent")])
         for text in ("Are you on the net?", "yes, on my way", "Net at 7"):
             self.assertNotIn(text, self.out.getvalue())
@@ -303,9 +305,9 @@ class MainTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(set(self.radio.handlers), {EventType.CONTACT_MSG_RECV, EventType.DISCONNECTED})
         self.assertTrue(self.radio.auto_update_contacts)
         out = self.out.getvalue()
-        self.assertIn("  admin commands (1 admin(s)): help, alert, testalert, advert, status\n", out)
+        self.assertIn("  admin commands (1 admin(s)): help, alert, testalert, advert, status, shutdown\n", out)
         self.assertIn("  disabled commands (nobody): none\n", out)
-        self.assertIn("  public commands (anyone): wx, forecast\n", out)
+        self.assertIn("  public commands (anyone): wx, forecast, verse\n", out)
         self.assertIn("Rate limits per sender and command: public 10/hour, user 30/hour, admin none", out)
         self.assertIn("Warning: no counties in [alerts] counties in config.toml, so no weather alerts will be "
                       "posted.", out)
@@ -463,6 +465,53 @@ class MainTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.out.getvalue().endswith("Stopped.\n"))
         self.assertTrue(self.radio.disconnected)
 
+    async def test_an_admin_shuts_it_down(self):
+        self.enterContext(mock.patch("mesh_contingency.commands.shutdown.STARTUP_SECONDS", 0))
+        await self.start()
+        await self.radio.dm(STRANGER, "shutdown confirm")
+        await self.radio.dm(ADMIN_KEY, "shutdown")
+        await asyncio.sleep(0.05)
+        self.assertFalse(self.task.done())
+        await self.radio.dm(ADMIN_KEY, "shutdown confirm")
+        # No error, so the service leaves it stopped.
+        self.assertEqual(await asyncio.wait_for(self.task, 5), 0)
+        self.assertEqual(self.replies()[0], UNRECOGNIZED_REPLY)
+        self.assertEqual(self.replies()[-1],
+                         "shutdown: stopping. No alerts until the bot is started at its computer")
+        self.assertTrue(self.out.getvalue().endswith("Stopped.\n"))
+        self.assertTrue(self.radio.disconnected)
+
+    async def test_the_reply_goes_out_before_it_stops(self):
+        self.enterContext(mock.patch("mesh_contingency.commands.shutdown.STARTUP_SECONDS", 0))
+        await self.start()
+        acked = asyncio.Event()
+
+        async def slow_send(contact, text):
+            await acked.wait()
+            return event(EventType.MSG_SENT)
+
+        self.radio.commands.send_msg_with_retry = slow_send
+        await self.radio.dm(ADMIN_KEY, "shutdown confirm")
+        await asyncio.sleep(0.05)
+        self.assertFalse(self.task.done())
+        acked.set()
+        self.assertEqual(await asyncio.wait_for(self.task, 5), 0)
+
+    async def test_it_stops_even_if_the_reply_fails(self):
+        self.enterContext(mock.patch("mesh_contingency.commands.shutdown.STARTUP_SECONDS", 0))
+        await self.start()
+        self.radio.ack_result = None  # never acknowledged
+        await self.radio.dm(ADMIN_KEY, "shutdown confirm")
+        self.assertEqual(await asyncio.wait_for(self.task, 5), 0)
+
+    async def test_a_shutdown_kept_by_the_radio_doesnt_stop_a_new_start(self):
+        await self.start()
+        await self.radio.dm(ADMIN_KEY, "shutdown confirm")
+        await asyncio.sleep(0.05)
+        self.assertFalse(self.task.done())
+        self.assertEqual(self.replies(),
+                         ["shutdown: not stopping, the bot just started; send it again in a minute"])
+
     async def test_mesh_text_is_printed_with_control_codes_escaped(self):
         self.radio = FakeMeshCore({ADMIN_KEY: "Admin\x1b]0;owned\x07"})
         await self.start(radio=self.radio)
@@ -536,7 +585,7 @@ class MainTest(unittest.IsolatedAsyncioTestCase):
     async def test_no_admins(self):
         await self.start(COMMANDS)
         out = self.out.getvalue()
-        self.assertIn("  admin commands (0 admin(s)): help, alert, testalert, advert, status\n", out)
+        self.assertIn("  admin commands (0 admin(s)): help, alert, testalert, advert, status, shutdown\n", out)
         self.assertIn("Note: no admins in [admins] keys in config.toml, so nobody can use the admin commands.", out)
         await self.radio.dm(ADMIN_KEY, "alert hello")
         self.assertEqual(self.radio.channel_sent, [])
@@ -551,7 +600,7 @@ class MainTest(unittest.IsolatedAsyncioTestCase):
                       "[admins] keys in config.toml.", self.out.getvalue())
         await self.radio.dm(ADMIN_KEY, "help")
         self.assertEqual(self.replies(),
-                         ["commands: help, alert, testalert, advert, status, wx, forecast. "
+                         ["commands: help, alert, testalert, advert, status, wx, forecast, verse, shutdown. "
                           "Send help <command> for usage"])
 
     async def test_an_old_users_file_beside_admins(self):
@@ -710,7 +759,7 @@ class MainTest(unittest.IsolatedAsyncioTestCase):
         self.radio.stored[full_key(ADMIN_KEY)] = "Admin"
         await self.radio.dm(ADMIN_KEY, "help")
         self.assertEqual(self.replies(),
-                         ["commands: help, alert, testalert, advert, status, wx, forecast. "
+                         ["commands: help, alert, testalert, advert, status, wx, forecast, verse, shutdown. "
                           "Send help <command> for usage"])
 
     async def test_rate_limit_replies_once_then_stays_silent(self):
@@ -749,7 +798,7 @@ permission = "public"
     async def test_plugin_from_config(self):
         await self.start(CONFIG + self.PLUGINS)
         out = self.out.getvalue()
-        self.assertIn("  public commands (anyone): wx, forecast, echo, slow, long_error\n", out)
+        self.assertIn("  public commands (anyone): wx, forecast, verse, echo, slow, long_error\n", out)
         self.assertIn("Warning: Could not load missing (no_such_module_xyz:thing)", out)
         await self.radio.dm(STRANGER, "echo hi there")
         self.assertEqual(self.replies(), ["> hi there"])
@@ -783,9 +832,10 @@ permission = "public"
         await self.radio.dm(ADMIN_KEY, "help")
         await self.radio.dm(STRANGER, "help alert")
         self.assertEqual(self.replies(), [
-            "commands: help, wx, forecast, echo, slow, long_error. Send help <command> for usage",
-            "commands: help, alert, testalert, advert, status, wx, forecast, echo, slow, long_error. "
-            "Send help <command> for usage",
+            "commands: help, wx, forecast, verse, echo, slow, long_error. Send help <command> for usage",
+            "(1/2) commands: help, alert, testalert, advert, status, wx, forecast, verse, shutdown, echo, slow, "
+            "long_error. Send help <command>",
+            "(2/2) for usage",
             "help: no command alert"])
 
     # --- command failures

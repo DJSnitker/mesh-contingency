@@ -32,7 +32,8 @@ companion radio on a Linux computer's USB port:
 - Its admins can post there themselves, and test it, by direct message from
   their own radios.
 - Anyone can direct-message it `wx` and a zipcode or county for the
-  weather there now, or `forecast` for the next 5 days.
+  weather there now, `forecast` for the next 5 days, or `verse` for a
+  Bible verse.
 - On its own computer, `mesh-contingency-console` shows the radio's
   conversations and contacts in a browser, and messages them as the node,
   and a map of the counties with where radios last checked in from.
@@ -165,7 +166,7 @@ adds the admins' radios when they advert, and nobody else.
 ## Commands
 
 The node answers direct messages: the admin commands from its admins, and
-`wx` and `forecast` from anyone. Anything else gets `unrecognized user or function`
+`wx`, `forecast` and `verse` from anyone. Anything else gets `unrecognized user or function`
 (except from someone you're chatting with from the [console](#console)).
 
 | Command | Who can run it (example config) | What it does |
@@ -174,9 +175,17 @@ The node answers direct messages: the admin commands from its admins, and
 | `alert <message>` | admins | Post a message to the alert channel (Public unless set) |
 | `forecast <zipcode or county, ST>` | anyone | The next 5 days: highs, lows, the sky and the chance of rain |
 | `help [command]` | admins | List the commands you can use, or show how to use one |
+| `shutdown confirm` | admins | Stop the bot; only its computer can start it again |
 | `status` | admins | How the node is doing: radio, battery, contacts, alerts, last test and advert |
 | `testalert` | admins | Post the test message to the alert channel now |
+| `verse [book chapter:verse[-verse]]` | anyone | A Bible verse, or the verse of the day; works without the internet |
 | `wx <zipcode or county, ST>` | anyone | Current weather, chance of rain and active alerts for a US zipcode or county |
+
+`shutdown` alone says what it does; `shutdown confirm` stops the bot: no
+alerts, replies or console until it's started on its computer
+(`systemctl --user start mesh-contingency`) or the computer reboots. The
+computer and the radio stay on. It isn't taken in the bot's first minute, so
+one the radio received while the bot was down can't stop it again.
 
 `alert` posts the message as typed. It must fit in one channel message: 133
 characters, less the node's name and `: `. Who may run each command is set
@@ -214,6 +223,23 @@ chance of rain that day or night when it's 20% or more:
 In the evening it starts with tonight's low (`Tonight --/48 Clear`). Most
 days it's one message; a wordy forecast goes on in a second or third.
 
+`verse` alone replies with the verse of the day, the same for everyone that
+day, from a list of 237 well-known ones. `verse john 3:16` looks one up, by
+a book's name or abbreviation (`jn 3:16`, `1 jn 4:8`, `jude 24`), and a range within a
+chapter (`verse ps 23:1-3`) numbers each verse after the first. Long ones
+come as numbered messages, at most 8:
+
+```
+(1/2) John 3:16 For God so loved the world that He gave His one and only Son, that everyone who believes in Him shall not perish but
+(2/2) have eternal life.
+```
+
+The whole [Berean Standard Bible](https://berean.bible/), which is in the
+public domain, comes with the bot, so it needs no internet. The few verses
+it leaves out of its main text, such as Matthew 17:21, are reported as not
+there. `python -m mesh_contingency.bible.build` downloads it again to pick
+up corrections to the text.
+
 ```toml
 [commands]
 help = { permission = "admin" }
@@ -223,6 +249,8 @@ advert = { permission = "admin" }
 status = { permission = "admin" }
 wx = { permission = "public" }
 forecast = { permission = "public" }
+verse = { permission = "public" }
+shutdown = { permission = "admin" }
 ```
 
 ## Console

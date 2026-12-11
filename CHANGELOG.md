@@ -14,6 +14,15 @@ change how the bot is configured).
   `config.example.toml`; on an existing node, add
   `forecast = { permission = "public" }` to `[commands]`, since a command
   without a line there is disabled.
+- `verse` is back, with the offline Bible: `verse john 3:16` or
+  `verse ps 23:1-3` replies from the Berean Standard Bible that comes with
+  the bot, and `verse` alone with the verse of the day. Public in
+  `config.example.toml`; on an existing node, add
+  `verse = { permission = "public" }` to `[commands]`.
+- `shutdown confirm`: an admin stops the bot over the mesh. It stays stopped
+  until it's started on its computer or the computer reboots; `shutdown`
+  alone only says so. On an existing node, add
+  `shutdown = { permission = "admin" }` to `[commands]` to turn it on.
 
 ## [1.6.0] - 2026-12-04
 

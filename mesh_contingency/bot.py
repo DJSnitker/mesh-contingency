@@ -264,9 +264,10 @@ async def _main():
     warn_if_shared(args.config.resolve())
     print("Listening for direct messages (Ctrl+C to quit)...")
 
-    # Stop on SIGTERM (systemctl stop) as on Ctrl+C, or when the radio is lost
-    # for good: the library's few quick reconnects failed, so exit with an
-    # error and let the service manager start the bot again.
+    # Stop on SIGTERM (systemctl stop) as on Ctrl+C, when an admin sends
+    # shutdown, or when the radio is lost for good: the library's few quick
+    # reconnects failed, so exit with an error and let the service manager
+    # start the bot again.
     stopping = asyncio.Event()
     lost = []
 
@@ -284,6 +285,15 @@ async def _main():
     dispatcher = Dispatcher(commands, roles, send, registry.disabled,
                             chatting=conversations.is_chatting if conversations is not None else None)
     link.listen(dispatcher)
+
+    async def stop_after(key, text):
+        try:
+            await send(key, text)
+        finally:  # even if it couldn't be sent
+            stopping.set()
+
+    state.stop = lambda key, text: link.in_background(stop_after(key, text))
+    state.listening_since = loop.time()
     await mc.start_auto_message_fetching()
 
     try:

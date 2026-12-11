@@ -13,14 +13,17 @@ from mesh_commands.registry import discover, resolve
 from mesh_contingency.commands.advert import AdvertCommand
 from mesh_contingency.commands.alert import AlertCommand
 from mesh_contingency.commands.forecast import ForecastCommand
+from mesh_contingency.commands.shutdown import ShutdownCommand
 from mesh_contingency.commands.status import StatusCommand
 from mesh_contingency.commands.testalert import TestAlertCommand
+from mesh_contingency.commands.verse import VerseCommand
 from mesh_contingency.commands.wx import WxCommand
 from mesh_contingency.config import ENTRY_POINT_GROUP, RETIRED_COMMANDS, load_commands
 
 ADMIN_KEY = "ad" * 32
 BUILT_IN = {"help": HelpCommand, "alert": AlertCommand, "testalert": TestAlertCommand, "advert": AdvertCommand,
-            "status": StatusCommand, "wx": WxCommand, "forecast": ForecastCommand}
+            "status": StatusCommand, "wx": WxCommand, "forecast": ForecastCommand,
+            "verse": VerseCommand, "shutdown": ShutdownCommand}
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -51,7 +54,7 @@ class BuiltInTest(unittest.TestCase):
         self.assertIs(commands["alert"].radio, radio)
         self.assertIs(commands["testalert"].ctx.extras["state"], state)
         reply = asyncio.run(commands["help"].execute("", Sender("Admin", ADMIN_KEY))).reply
-        self.assertEqual(reply, "commands: help, alert, testalert, advert, status, wx, forecast. "
+        self.assertEqual(reply, "commands: help, alert, testalert, advert, status, wx, forecast, verse, shutdown. "
                                 "Send help <command> for usage")
 
 
@@ -62,8 +65,9 @@ class OldConfigTest(unittest.TestCase):
         self.assertIn("alert", r.specs)
         self.assertEqual(r.warnings[0], "[commands] lists commands that no longer exist, ignored: area, msg, quickim. "
                                         "Remove their entries.")
-        self.assertTrue({"area", "verse", "rename"} <= RETIRED_COMMANDS)
+        self.assertTrue({"area", "rename"} <= RETIRED_COMMANDS)
         self.assertNotIn("wx", RETIRED_COMMANDS)  # back in 1.2
+        self.assertNotIn("verse", RETIRED_COMMANDS)  # back after 1.6
 
     def test_old_email_caps_are_accepted(self):
         r = load_commands({"limits": {"emails_per_day": 50, "emails_per_day_total": 200}})

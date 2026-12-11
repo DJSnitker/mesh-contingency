@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "mesh-contingency"
 version = "1.6.0"
-description = "MeshCore bot that posts National Weather Service alerts to the Public channel, with admin commands to post, test and check on it, a weather report and forecast for anyone, and a console in the browser to read and send the radio's messages"
+description = "MeshCore bot that posts National Weather Service alerts to the Public channel, with admin commands to post, test and check on it, a weather report, forecast and Bible verses for anyone, and a console in the browser to read and send the radio's messages"
 readme = "README.md"
 license = "LicenseRef-Proprietary"
 license-files = ["LICENSE"]
@@ -38,9 +38,12 @@ advert = "mesh_contingency.commands.advert:AdvertCommand"
 status = "mesh_contingency.commands.status:StatusCommand"
 wx = "mesh_contingency.commands.wx:WxCommand"
 forecast = "mesh_contingency.commands.forecast:ForecastCommand"
+verse = "mesh_contingency.commands.verse:VerseCommand"
+shutdown = "mesh_contingency.commands.shutdown:ShutdownCommand"
 
 [tool.setuptools.package-data]
 "mesh_contingency.web" = ["static/*"]
+"mesh_contingency.bible" = ["bsb.json.gz"]
 
 [tool.setuptools.packages.find]
 include = ["mesh_contingency*"]
