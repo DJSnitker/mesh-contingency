@@ -7,6 +7,18 @@ change how the bot is configured).
 
 ## [Unreleased]
 
+## [1.10.0] - 2027-01-01
+
+### Added
+- The bot checks the internet when it starts and every hour, and messages
+  the admins when it's down and when it's back. It's on unless you set
+  `[internet] every_hours = 0`.
+- `internet` (admins): check the internet now; `internet reset` takes the
+  connection down and back up, through NetworkManager, to try to fix it,
+  then says how it went. Add `internet = { permission = "admin" }` to
+  `[commands]` to use it.
+- `status` says whether the internet is up.
+
 ## [1.9.0] - 2026-12-11
 
 ### Added
@@ -1121,6 +1133,7 @@ release.
 6. Optionally, run it as a service: see "Running as a systemd Service on
    Linux" in the wiki.
 
+[1.10.0]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v1.10.0
 [1.9.0]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v1.9.0
 [1.8.0]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v1.8.0
 [1.7.0]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v1.7.0

@@ -40,6 +40,7 @@ from .console import (
 )
 from .contacts import add_admins
 from .conversations import ROOM_POST, Conversations, split_sender
+from .internet import InternetWatcher, load_internet
 from .people import PEOPLE_FILE, People
 from .radio_control import RadioControl
 from .state import State, duration
@@ -128,6 +129,7 @@ async def _main():
     advert_on_start, advert_every_hours, advert_flood = load_advert(config)
     alert_settings = load_alerts(config)
     test_settings = load_alert_test(config)
+    internet_settings = load_internet(config)
     registry = load_commands(config)
     console_settings = load_console(config)
     checkin_setting = load_checkins(config)
@@ -165,6 +167,8 @@ async def _main():
         conversations = state.conversations = Conversations(node_name=mc.self_info.get("name") or "this node")
         send, send_later = logged_sends(link, conversations)
     commands = registry.build(mc, roles, send_later, extras={"state": state})
+    internet = state.internet = InternetWatcher(internet_settings, state, admins, send,
+                                                hint="internet reset" if "internet" in commands else None)
     for level in LEVELS[:-1]:
         names = [c.name for c in commands.values() if c.permission == level]
         if names:
@@ -232,6 +236,9 @@ async def _main():
     if test_settings.weekly:
         print(f"Weekly alert test: {alert_test.describe()}.")
         tasks.append(asyncio.create_task(alert_test.run()))
+    if internet_settings.every_hours and admins:
+        print(f"Checking the internet {internet.describe()}.")
+        tasks.append(asyncio.create_task(internet.run()))
     console = None
     if conversations is not None:
         basemap = Basemap(state.data_dir, alert_settings.counties)

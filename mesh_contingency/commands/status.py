@@ -1,8 +1,9 @@
 """status: how the node is doing, for admins.
 
 The bot's uptime; the radio (name and model, its own uptime, battery,
-contacts); where alerts go, how many counties are watched and when the NWS
-last answered; the weekly test; the last flood advert. Anything the radio
+contacts); whether the internet is up, checked now; where alerts go, how many
+counties are watched and when the NWS last answered; the weekly test; the
+last flood advert. Anything the radio
 doesn't answer within RADIO_SECONDS is left out.
 """
 
@@ -71,18 +72,25 @@ def alert_items(state):
     return items
 
 
+async def internet_items(state):
+    """Whether the internet is up, from a check now."""
+    if state.internet is None:
+        return []
+    return [f"internet {'being reset' if state.internet.resetting else await state.internet.now()}"]
+
+
 def advert_item(state):
     last = state.store(ADVERTS_FILE).data.get("last_flood")
     return f"last flood advert {ago(last)}" if last else "no flood advert yet"
 
 
 class StatusCommand(Command):
-    summary = "How the node is doing: radio, battery, alerts, last advert"
+    summary = "How the node is doing: radio, battery, internet, alerts, last advert"
 
     async def execute(self, text, sender):
         if text.strip():
             raise CommandError(f"usage: {self.usage}")
         state = self.ctx.extras["state"]
         items = [f"{self.name}: up {duration(time.time() - state.started)}", *await radio_items(self.ctx.radio),
-                 *alert_items(state), advert_item(state)]
+                 *await internet_items(state), *alert_items(state), advert_item(state)]
         return CommandResult(console="; ".join(items), reply=pack(items))

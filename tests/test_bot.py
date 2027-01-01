@@ -65,6 +65,7 @@ alert = { permission = "admin" }
 testalert = { permission = "admin" }
 advert = { permission = "admin" }
 status = { permission = "admin" }
+internet = { permission = "admin" }
 wx = { permission = "public" }
 forecast = { permission = "public" }
 verse = { permission = "public" }
@@ -116,6 +117,8 @@ class RunTest(unittest.TestCase):
 class MainTest(unittest.IsolatedAsyncioTestCase):
     """Runs bot.main() against a fake radio and drives it with messages."""
 
+    probe = mock.AsyncMock(return_value=None)  # the internet is up
+
     async def start(self, config=CONFIG, contacts=None, radio=None, users=None, config_file=None):
         """Start the bot with config.toml (and an old users.toml, if users
         is given) in a temporary folder, or with config_file from write_files."""
@@ -132,6 +135,10 @@ class MainTest(unittest.IsolatedAsyncioTestCase):
         self.enterContext(mock.patch("mesh_contingency.bot.MeshCore.create_serial",
                                      mock.AsyncMock(return_value=self.radio)))
         self.enterContext(mock.patch("sys.argv", ["mesh-contingency", "-p", "/dev/fake", "-c", str(config_file)]))
+
+        # Never the real network, nor nmcli.
+        self.enterContext(mock.patch("mesh_contingency.internet.internet_problem", self.probe))
+        self.enterContext(mock.patch("mesh_contingency.commands.internet.reset_problem", return_value=None))
 
         self.task = asyncio.create_task(bot.main())
         listening = asyncio.create_task(self.radio.listening.wait())
@@ -305,7 +312,8 @@ class MainTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(set(self.radio.handlers), {EventType.CONTACT_MSG_RECV, EventType.DISCONNECTED})
         self.assertTrue(self.radio.auto_update_contacts)
         out = self.out.getvalue()
-        self.assertIn("  admin commands (1 admin(s)): help, alert, testalert, advert, status, shutdown\n", out)
+        self.assertIn("  admin commands (1 admin(s)): help, alert, testalert, advert, status, internet, shutdown\n",
+                      out)
         self.assertIn("  disabled commands (nobody): none\n", out)
         self.assertIn("  public commands (anyone): wx, forecast, verse\n", out)
         self.assertIn("Rate limits per sender and command: public 10/hour, user 30/hour, admin none", out)
@@ -326,6 +334,24 @@ class MainTest(unittest.IsolatedAsyncioTestCase):
         self.enterContext(mock.patch("mesh_contingency.bot.AlertTest.run", mock.AsyncMock()))
         await self.start(CONFIG + '\n[alert_test]\nweekly = "Wed 17:00"\ntimezone = "America/Chicago"\n')
         self.assertIn("Weekly alert test: Wednesday 17:00 America/Chicago to Public", self.out.getvalue())
+
+    async def test_an_outage_is_reported_to_the_admins(self):
+        self.probe = mock.AsyncMock(return_value="no connection")
+        self.enterContext(mock.patch("mesh_contingency.internet.TRY_GAP", 0))
+        await self.start()
+        self.assertIn("Checking the internet every 1 hour(s), telling the admins if it's down.", self.out.getvalue())
+        await self.wait_for_output("(internet notice to")
+        self.assertEqual(self.radio.sent, [("Admin", "internet: down (no connection). No NWS alerts until it's back. "
+                                                     "To try to fix it: internet reset")])
+
+    async def test_internet_checks_can_be_turned_off(self):
+        await self.start(CONFIG + "\n[internet]\nevery_hours = 0\n")
+        self.assertNotIn("Checking the internet", self.out.getvalue())
+        await self.radio.dm(ADMIN_KEY, "internet")
+        self.assertEqual(self.replies(), ["internet: up"])
+
+    async def test_bad_internet_section_stops_startup(self):
+        await self.main_exits(CONFIG + "\n[internet]\nevery_hours = -1\n", "every_hours must be")
 
     async def test_channel_messages_are_ignored(self):
         await self.start()
@@ -585,7 +611,8 @@ class MainTest(unittest.IsolatedAsyncioTestCase):
     async def test_no_admins(self):
         await self.start(COMMANDS)
         out = self.out.getvalue()
-        self.assertIn("  admin commands (0 admin(s)): help, alert, testalert, advert, status, shutdown\n", out)
+        self.assertIn("  admin commands (0 admin(s)): help, alert, testalert, advert, status, internet, shutdown\n",
+                      out)
         self.assertIn("Note: no admins in [admins] keys in config.toml, so nobody can use the admin commands.", out)
         await self.radio.dm(ADMIN_KEY, "alert hello")
         self.assertEqual(self.radio.channel_sent, [])
@@ -600,7 +627,7 @@ class MainTest(unittest.IsolatedAsyncioTestCase):
                       "[admins] keys in config.toml.", self.out.getvalue())
         await self.radio.dm(ADMIN_KEY, "help")
         self.assertEqual(self.replies(),
-                         ["commands: help, alert, testalert, advert, status, wx, forecast, verse, shutdown. "
+                         ["commands: help, alert, testalert, advert, status, internet, wx, forecast, verse, shutdown. "
                           "Send help <command> for usage"])
 
     async def test_an_old_users_file_beside_admins(self):
@@ -759,7 +786,7 @@ class MainTest(unittest.IsolatedAsyncioTestCase):
         self.radio.stored[full_key(ADMIN_KEY)] = "Admin"
         await self.radio.dm(ADMIN_KEY, "help")
         self.assertEqual(self.replies(),
-                         ["commands: help, alert, testalert, advert, status, wx, forecast, verse, shutdown. "
+                         ["commands: help, alert, testalert, advert, status, internet, wx, forecast, verse, shutdown. "
                           "Send help <command> for usage"])
 
     async def test_rate_limit_replies_once_then_stays_silent(self):
@@ -833,9 +860,9 @@ permission = "public"
         await self.radio.dm(STRANGER, "help alert")
         self.assertEqual(self.replies(), [
             "commands: help, wx, forecast, verse, echo, slow, long_error. Send help <command> for usage",
-            "(1/2) commands: help, alert, testalert, advert, status, wx, forecast, verse, shutdown, echo, slow, "
-            "long_error. Send help <command>",
-            "(2/2) for usage",
+            "(1/2) commands: help, alert, testalert, advert, status, internet, wx, forecast, verse, shutdown, echo, "
+            "slow, long_error. Send help",
+            "(2/2) <command> for usage",
             "help: no command alert"])
 
     # --- command failures

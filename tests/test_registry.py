@@ -13,6 +13,7 @@ from mesh_commands.registry import discover, resolve
 from mesh_contingency.commands.advert import AdvertCommand
 from mesh_contingency.commands.alert import AlertCommand
 from mesh_contingency.commands.forecast import ForecastCommand
+from mesh_contingency.commands.internet import InternetCommand
 from mesh_contingency.commands.shutdown import ShutdownCommand
 from mesh_contingency.commands.status import StatusCommand
 from mesh_contingency.commands.testalert import TestAlertCommand
@@ -22,8 +23,8 @@ from mesh_contingency.config import ENTRY_POINT_GROUP, RETIRED_COMMANDS, load_co
 
 ADMIN_KEY = "ad" * 32
 BUILT_IN = {"help": HelpCommand, "alert": AlertCommand, "testalert": TestAlertCommand, "advert": AdvertCommand,
-            "status": StatusCommand, "wx": WxCommand, "forecast": ForecastCommand,
-            "verse": VerseCommand, "shutdown": ShutdownCommand}
+            "status": StatusCommand, "internet": InternetCommand, "wx": WxCommand,
+            "forecast": ForecastCommand, "verse": VerseCommand, "shutdown": ShutdownCommand}
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -54,8 +55,8 @@ class BuiltInTest(unittest.TestCase):
         self.assertIs(commands["alert"].radio, radio)
         self.assertIs(commands["testalert"].ctx.extras["state"], state)
         reply = asyncio.run(commands["help"].execute("", Sender("Admin", ADMIN_KEY))).reply
-        self.assertEqual(reply, "commands: help, alert, testalert, advert, status, wx, forecast, verse, shutdown. "
-                                "Send help <command> for usage")
+        self.assertEqual(reply, "commands: help, alert, testalert, advert, status, internet, wx, forecast, verse, "
+                                "shutdown. Send help <command> for usage")
 
 
 class OldConfigTest(unittest.TestCase):
