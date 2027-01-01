@@ -7,6 +7,19 @@ change how the bot is configured).
 
 ## [Unreleased]
 
+## [1.10.1] - 2027-01-01
+
+### Fixed
+- A radio on a USB-to-serial adapter chip (such as a CP2102) no longer
+  goes silent when it restarts with the bot connected. The bot held the
+  port's DTR line on, which to these boards is the PRG button held down.
+- Starting with a radio that's still starting itself: the bot waits up to 15
+  seconds for it to answer, and only then tries restarting it. It used to do
+  that after 2 seconds, and give up after 2 more.
+- A radio that goes quiet while the bot starts stops the bot, so the service
+  starts it again after 30 s. It used to run on without channels, and say
+  there was "no free channel slot" and to delete one.
+
 ## [1.10.0] - 2027-01-01
 
 ### Added
@@ -1133,6 +1146,7 @@ release.
 6. Optionally, run it as a service: see "Running as a systemd Service on
    Linux" in the wiki.
 
+[1.10.1]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v1.10.1
 [1.10.0]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v1.10.0
 [1.9.0]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v1.9.0
 [1.8.0]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v1.8.0

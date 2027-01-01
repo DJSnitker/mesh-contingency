@@ -8,7 +8,7 @@ there by itself.
 
 from mesh_commands import Command, CommandError, CommandResult
 
-from ..alerts import PUBLIC_CHANNEL, NoChannel, channel_slot, message_limit, post
+from ..alerts import PUBLIC_CHANNEL, NoChannel, RadioSilent, channel_slot, message_limit, post
 
 
 class AlertCommand(Command):
@@ -34,7 +34,7 @@ class AlertCommand(Command):
                                f"at most {limit}); nothing posted")
         try:
             slot = await channel_slot(self.radio, self.channel)
-        except NoChannel as e:
+        except (NoChannel, RadioSilent) as e:
             raise CommandError(f"{self.name}: {e}; nothing posted") from None
         await post(self.radio, slot, [message], getattr(self.ctx.extras.get("state"), "conversations", None))
         return CommandResult(console=f"Posted to {self.channel} (slot {slot}): {message}",

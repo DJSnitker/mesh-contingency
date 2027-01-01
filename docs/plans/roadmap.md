@@ -1,6 +1,6 @@
 # Roadmap
 
-Status: 1.10.0 released (2027-01-01: an hourly internet check that messages the admins, and `internet` to check and reset the connection; 1.9.0 on 2026-12-11: the console makes and joins private channels, records and pins team channels (`[[teams]]`), keeps contact details, messages from the map, filters it and shows repeaters, and makes conversations easier to read; 1.8.0 the same day: `meshup`, `meshdown` and `meshlog`, and county names on hover on the map; 1.7.0 the same day: `forecast` and `verse`, with an offline Bible, for anyone, and `shutdown` for admins; 1.6.0 on 2026-12-04: the console runs the radio, with admin buttons, and has check-ins on a channel and an offline map with cross streets; 1.5.0 on 2026-12-03: the console sends as the node, with contacts, favorites and tabs; 1.4.1 on 2026-12-02: `wx` gives alert end times, most severe first, feels like, humidity, poor visibility and the forecast; 1.3.0 on 2026-12-01: a read-only console of the radio's conversations; 1.2.0 on 2026-11-30: `wx` for anyone and `status` for admins; 1.1.0 and 1.0.0 on 2026-11-23): weather alerts on the Public channel, or
+Status: 1.10.1 released (2027-01-01: the bot waits for a radio that's still starting, and no longer silences one that restarts; 1.10.0 the same day: an hourly internet check that messages the admins, and `internet` to check and reset the connection; 1.9.0 on 2026-12-11: the console makes and joins private channels, records and pins team channels (`[[teams]]`), keeps contact details, messages from the map, filters it and shows repeaters, and makes conversations easier to read; 1.8.0 the same day: `meshup`, `meshdown` and `meshlog`, and county names on hover on the map; 1.7.0 the same day: `forecast` and `verse`, with an offline Bible, for anyone, and `shutdown` for admins; 1.6.0 on 2026-12-04: the console runs the radio, with admin buttons, and has check-ins on a channel and an offline map with cross streets; 1.5.0 on 2026-12-03: the console sends as the node, with contacts, favorites and tabs; 1.4.1 on 2026-12-02: `wx` gives alert end times, most severe first, feels like, humidity, poor visibility and the forecast; 1.3.0 on 2026-12-01: a read-only console of the radio's conversations; 1.2.0 on 2026-11-30: `wx` for anyone and `status` for admins; 1.1.0 and 1.0.0 on 2026-11-23): weather alerts on the Public channel, or
 one you pick ([simplify.md](simplify.md)); next, NOAA Weather Radio (item 19)
 · Updated 2027-01-01
 
@@ -43,7 +43,10 @@ These are tried on the live node after a release:
   `help` from an admin radio is answered.
 - **Lost radio:** unplug the radio while the bot runs. Expect
   `Lost the radio (...); stopping.`, `No serial device found` every 30 s,
-  then `Connected to ...` about 30 s after you plug it back in.
+  then `Connected to ...` within about 45 s of plugging it back in, perhaps
+  after `The radio isn't answering yet; waiting ...`.
+- **A radio on its own USB** (`/dev/ttyACM*`) connects, and again after the
+  bot restarts (1.10.1 was tried only on a CP2102 radio).
 - **Weekly test:** the Wednesday 17:00 test arrives on Public on another
   radio, followed by the counties.
 - **`alert` and `testalert`** from an admin radio arrive on Public.

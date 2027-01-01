@@ -18,6 +18,7 @@ from mesh_commands import MAX_PARTS, MAX_REPLY_LEN, Command, CommandError
 from mesh_commands.dispatch import UNRECOGNIZED_COOLDOWN, UNRECOGNIZED_REPLY
 from mesh_commands.testing import FakeMeshCore, event, full_key, make_contact
 from meshcore import EventType
+from meshcore.serial_cx import serial_asyncio
 
 from mesh_contingency import bot
 from mesh_contingency.web.launch import NoRedirect
@@ -72,6 +73,8 @@ verse = { permission = "public" }
 shutdown = { permission = "admin" }
 """
 CONFIG = ADMINS + COMMANDS
+TEAM = f'\n[[teams]]\nchannel = "team-comm"\nkey = "{"5a" * 16}"\ncolor = "green"\n'
+CHECKINS = '\n[console]\nenabled = true\nport = 18737\n\n[checkins]\nchannel = "#net"\n'
 
 
 class FindSerialPortTest(unittest.TestCase):
@@ -87,6 +90,35 @@ class FindSerialPortTest(unittest.TestCase):
     def test_none_found(self):
         with mock.patch("mesh_contingency.bot.glob.glob", return_value=[]):
             self.assertIsNone(bot.find_serial_port())
+
+
+class OpenRadioTest(unittest.IsolatedAsyncioTestCase):
+    async def lines(self, port, restart=False):
+        """What connecting does to the serial port's DTR and RTS, in order."""
+        found = []
+
+        class Lines:
+            def __setattr__(self, name, value):
+                found.append((name, value))
+
+        async def create(loop, protocol, *args, **kwargs):
+            transport = mock.Mock(spec=serial_asyncio.SerialTransport, serial=Lines())
+            protocol().connection_made(transport)
+            return transport, None
+        connection = bot.open_radio(port, 115200, restart).connection_manager.connection
+        with mock.patch("meshcore.serial_cx.serial_asyncio.create_serial_connection", create):
+            await connection.connect()
+        return found
+
+    async def test_an_adapters_dtr_is_let_go_after_rts(self):
+        on = [("dtr", True), ("rts", False)]
+        self.assertEqual(await self.lines("/dev/ttyUSB0"), [*on, ("dtr", False)])
+        self.assertEqual(await self.lines("/dev/ttyACM0"), on)
+        with mock.patch("os.path.realpath", return_value="/dev/ttyUSB1"):  # the link in /dev/serial/by-id
+            self.assertEqual(await self.lines("/dev/serial/by-id/usb-radio"), [*on, ("dtr", False)])
+
+    async def test_restarting_the_radio(self):
+        self.assertEqual(await self.lines("/dev/ttyUSB0", restart=True), [("dtr", False), ("rts", False)])
 
 
 class RunTest(unittest.TestCase):
@@ -118,6 +150,7 @@ class MainTest(unittest.IsolatedAsyncioTestCase):
     """Runs bot.main() against a fake radio and drives it with messages."""
 
     probe = mock.AsyncMock(return_value=None)  # the internet is up
+    SILENCE = event(EventType.ERROR, {"reason": "no_event_received"})  # the library got no answer
 
     async def start(self, config=CONFIG, contacts=None, radio=None, users=None, config_file=None):
         """Start the bot with config.toml (and an old users.toml, if users
@@ -132,8 +165,8 @@ class MainTest(unittest.IsolatedAsyncioTestCase):
         clock = SimpleNamespace(monotonic=lambda: self.clock, time=time.time)
         self.enterContext(mock.patch("mesh_contingency.bot.time", clock))
         self.enterContext(mock.patch("mesh_commands.dispatch.time", clock))
-        self.enterContext(mock.patch("mesh_contingency.bot.MeshCore.create_serial",
-                                     mock.AsyncMock(return_value=self.radio)))
+        self.radio.connect = mock.AsyncMock()
+        self.enterContext(mock.patch("mesh_contingency.bot.open_radio", return_value=self.radio))
         self.enterContext(mock.patch("sys.argv", ["mesh-contingency", "-p", "/dev/fake", "-c", str(config_file)]))
 
         # Never the real network, nor nmcli.
@@ -163,7 +196,7 @@ class MainTest(unittest.IsolatedAsyncioTestCase):
         """Check bot.main() stops with this error before connecting."""
         config_file = self.write_files(config)
         self.enterContext(mock.patch("sys.argv", ["mesh-contingency", "-p", "/dev/fake", "-c", str(config_file)]))
-        connect = self.enterContext(mock.patch("mesh_contingency.bot.MeshCore.create_serial", mock.AsyncMock()))
+        connect = self.enterContext(mock.patch("mesh_contingency.bot.open_radio"))
         self.enterContext(contextlib.redirect_stdout(io.StringIO()))
         with self.assertRaisesRegex(SystemExit, error):
             await bot.main()
@@ -463,12 +496,57 @@ class MainTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(SystemExit, "No serial device found"):
             await bot.main()
 
-    async def test_connect_failure(self):
-        self.enterContext(mock.patch("sys.argv", ["mesh-contingency", "-p", "/dev/fake", "-c", "/nonexistent.toml"]))
-        self.enterContext(mock.patch("mesh_contingency.bot.MeshCore.create_serial", mock.AsyncMock(return_value=None)))
+    async def connect(self, radio, answer_seconds=5):
+        """bot.connect() with this radio. Returns what it returned, and
+        whether it restarted the radio each time it opened the port."""
+        radio.connect = mock.AsyncMock(return_value=None)  # no answer straight away
+        self.enterContext(mock.patch("mesh_contingency.bot.ANSWER_SECONDS", answer_seconds))
         self.enterContext(contextlib.redirect_stdout(io.StringIO()))
-        with self.assertRaisesRegex(SystemExit, "Could not connect"):
-            await bot.main()
+        opened = self.enterContext(mock.patch("mesh_contingency.bot.open_radio", return_value=radio))
+        try:
+            return await bot.connect("/dev/fake", 115200), [call.args[2] for call in opened.call_args_list]
+        except SystemExit as e:
+            return str(e), [call.args[2] for call in opened.call_args_list]
+
+    async def test_waits_for_a_radio_that_is_starting(self):
+        radio = FakeMeshCore()
+        ready = event(EventType.SELF_INFO)
+        radio.commands.send_appstart = mock.AsyncMock(side_effect=[self.SILENCE, ready, ready])
+        # It answers, goes quiet, and then answers for good.
+        radio.commands.get_time = mock.AsyncMock(side_effect=[self.SILENCE, event(EventType.CURRENT_TIME, {"time": 1})])
+        found, restarts = await self.connect(radio)
+        self.assertIs(found, radio)
+        self.assertEqual(restarts, [False])  # opened once: opening it again could restart it
+        self.assertFalse(radio.disconnected)
+
+    async def test_a_radio_that_never_answers(self):
+        radio = FakeMeshCore()
+        radio.commands.send_appstart = mock.AsyncMock(return_value=self.SILENCE)
+        why, restarts = await self.connect(radio, answer_seconds=0.3)
+        self.assertRegex(why, "^Could not connect to MeshCore device on /dev/fake")
+        self.assertEqual(restarts, [False, True])
+        self.assertTrue(radio.disconnected)
+
+    async def test_a_radio_that_goes_quiet_while_starting_stops_the_bot(self):
+        for config in ("", TEAM, CHECKINS):
+            with self.subTest(config=config):
+                radio = FakeMeshCore({ADMIN_KEY: "Admin"})
+                radio.connect = mock.AsyncMock()
+                get_channel, left = radio.commands.get_channel, [8 if config else 2]  # slots it answers for
+
+                async def answers(slot, get_channel=get_channel, left=left):
+                    left[0] -= 1
+                    return await get_channel(slot) if left[0] >= 0 else self.SILENCE
+                radio.commands.get_channel = answers
+                out = io.StringIO()
+                argv = ["mesh-contingency", "-p", "/dev/fake", "-c", str(self.write_files(CONFIG + config))]
+                with mock.patch("sys.argv", argv), contextlib.redirect_stdout(out), \
+                        mock.patch("mesh_contingency.bot.open_radio", return_value=radio), \
+                        mock.patch("mesh_contingency.commands.internet.reset_problem", return_value=None), \
+                        self.assertRaisesRegex(SystemExit, "^The radio stopped answering while starting"):
+                    await bot.main()
+                self.assertNotIn("delete a channel", out.getvalue())
+                self.assertNotIn("Listening", out.getvalue())
 
     async def test_a_lost_radio_stops_the_bot_with_an_error(self):
         await self.start()
