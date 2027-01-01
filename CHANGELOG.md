@@ -7,6 +7,8 @@ change how the bot is configured).
 
 ## [Unreleased]
 
+## [1.10.1] - 2027-01-01
+
 ### Fixed
 - A radio on a USB-to-serial adapter chip (such as a CP2102) no longer
   goes silent when it restarts with the bot connected. The bot held the
@@ -1144,6 +1146,7 @@ release.
 6. Optionally, run it as a service: see "Running as a systemd Service on
    Linux" in the wiki.
 
+[1.10.1]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v1.10.1
 [1.10.0]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v1.10.0
 [1.9.0]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v1.9.0
 [1.8.0]: https://github.com/DJSnitker/mesh-contingency/releases/tag/v1.8.0
