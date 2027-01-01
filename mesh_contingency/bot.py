@@ -118,13 +118,15 @@ class AdapterConnection(SerialConnection):
 
 def open_radio(port, baud, restart=False, debug=False):
     """A MeshCore for the radio on a serial port, not connected yet. With
-    restart, connecting restarts the radio, if its board is wired for it."""
+    restart, connecting restarts the radio, if its board is wired for it. Both
+    lines are always set: their defaults differ between meshcore versions, and
+    RTS left on with DTR off holds the radio in reset."""
     if restart:
-        connection = SerialConnection(port, baud, cx_dly=0.1, dtr=False)
+        connection = SerialConnection(port, baud, cx_dly=0.1, rts=False, dtr=False)
     elif os.path.realpath(port).startswith(ADAPTER_PORTS):
-        connection = AdapterConnection(port, baud, cx_dly=0.1)
+        connection = AdapterConnection(port, baud, cx_dly=0.1, rts=False, dtr=True)
     else:  # a board's own USB may send nothing with DTR off
-        connection = SerialConnection(port, baud, cx_dly=0.1)
+        connection = SerialConnection(port, baud, cx_dly=0.1, rts=False, dtr=True)
     return MeshCore(connection, debug=debug, auto_reconnect=True)
 
 
