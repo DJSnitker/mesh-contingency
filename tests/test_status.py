@@ -2,6 +2,7 @@ import asyncio
 import time
 import unittest
 import zoneinfo
+from unittest import mock
 
 from mesh_commands import MAX_REPLY_LEN, CommandError, Sender
 from mesh_commands.testing import FakeMeshCore, event, make_context
@@ -10,6 +11,7 @@ from meshcore import EventType
 from mesh_contingency.alerts import AlertSettings, AlertTest, AlertWatcher, TestSettings
 from mesh_contingency.commands import status
 from mesh_contingency.commands.status import StatusCommand
+from mesh_contingency.internet import InternetSettings, InternetWatcher
 from mesh_contingency.state import State, ago, duration
 
 ADMIN = Sender("Admin", "ad" * 32)
@@ -72,6 +74,13 @@ class StatusTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("last test 2d ago", text)
         self.assertRegex(text, r"next test Wed 5:00PM C[DS]T")
         self.assertIn("last flood advert 2h ago", text)
+
+    async def test_internet(self):
+        probe = mock.AsyncMock(side_effect=[None, "no connection"])
+        self.state.internet = InternetWatcher(InternetSettings(), self.state, frozenset(), None, probe=probe)
+        self.assertIn("internet up; ", await self.reply())
+        self.state.internet.store.data["down_since"] = time.time() - 7500
+        self.assertIn("internet down for 2h 5m (no connection); ", await self.reply())
 
     async def test_radio_that_does_not_answer(self):
         async def never():

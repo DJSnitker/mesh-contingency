@@ -26,8 +26,8 @@ weekly = ""                    # e.g. "Wednesday 17:00" or "Wed 5:00PM"; empty f
 # timezone = "America/Chicago" # defaults to the computer's
 # message = "TEST: this is a test of the weather alerts on this channel. No action needed."
 
-# The radios that may send alert, testalert, advert and status: each one's full public
-# key (64 hex digits; in the MeshCore app, share your contact to see it).
+# The radios that may send the admin commands: each one's full public key
+# (64 hex digits; in the MeshCore app, share your contact to see it).
 [admins]
 keys = []                      # e.g. ["a1b2...", "c3d4..."]
 
@@ -37,6 +37,12 @@ keys = []                      # e.g. ["a1b2...", "c3d4..."]
 every_hours = 0      # 0 for never; 12 is a good choice
 flood = true         # flood (across the mesh) or zero-hop (in direct range)
 at_startup = true    # also advert when the bot starts (not again within 30 min)
+
+# The node's internet connection, which the weather alerts need. If it's down,
+# each admin gets a direct message, and another once it's back.
+[internet]
+every_hours = 1      # how often to check; 0 for never
+# device = "wlan0"   # what "internet reset" takes down and up; worked out if left out
 
 # The console: the radio's conversations (channels, and direct messages to
 # the node) and contacts in a browser on this computer, which can message
@@ -81,6 +87,7 @@ alert = { permission = "admin" }
 testalert = { permission = "admin" }
 advert = { permission = "admin" }
 status = { permission = "admin" }  # how the node is doing
+internet = { permission = "admin" }  # check the internet; internet reset tries to fix it
 wx = { permission = "public" }   # weather for a zipcode or county
 forecast = { permission = "public" }  # the next 5 days for a zipcode or county
 verse = { permission = "public" }  # a Bible verse, or the verse of the day

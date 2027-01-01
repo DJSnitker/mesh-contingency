@@ -10,6 +10,7 @@ status.json
 mailbox.json
 requests.json
 adverts.json
+internet.json
 alerts.json
 area_weather.json
 watch.json

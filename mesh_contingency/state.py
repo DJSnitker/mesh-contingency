@@ -60,6 +60,7 @@ class State:
         self.started = time.time()
         self.alert_watcher = None  # the AlertWatcher, if [alerts] watches any counties
         self.alert_test = None  # the AlertTest, for testalert and the weekly test
+        self.internet = None  # the InternetWatcher, for internet and status
         self.channel = None  # [alerts] channel, for alert (None: Public)
         self.conversations = None  # the Conversations the console shows, if it's on
         # stop(public key, text): send the text, then stop the bot; for

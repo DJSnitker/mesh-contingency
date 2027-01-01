@@ -31,6 +31,8 @@ companion radio on a Linux computer's USB port:
   ```
 - Its admins can post there themselves, and test it, by direct message from
   their own radios.
+- It checks the node's internet every hour, and messages the admins if it's
+  down; they can reset the connection from their radios.
 - Anyone can direct-message it `wx` and a zipcode or county for the
   weather there now, `forecast` for the next 5 days, or `verse` for a
   Bible verse.
@@ -177,8 +179,9 @@ The node answers direct messages: the admin commands from its admins, and
 | `alert <message>` | admins | Post a message to the alert channel (Public unless set) |
 | `forecast <zipcode or county, ST>` | anyone | The next 5 days: highs, lows, the sky and the chance of rain |
 | `help [command]` | admins | List the commands you can use, or show how to use one |
+| `internet [reset]` | admins | Check the node's internet now (`reset`: take the connection down and back up) |
 | `shutdown confirm` | admins | Stop the bot; only its computer can start it again |
-| `status` | admins | How the node is doing: radio, battery, contacts, alerts, last test and advert |
+| `status` | admins | How the node is doing: radio, battery, contacts, internet, alerts, last test and advert |
 | `testalert` | admins | Post the test message to the alert channel now |
 | `verse [book chapter:verse[-verse]]` | anyone | A Bible verse, or the verse of the day; works without the internet |
 | `wx <zipcode or county, ST>` | anyone | Current weather, chance of rain and active alerts for a US zipcode or county |
@@ -188,6 +191,9 @@ alerts, replies or console until it's started on its computer
 ([`meshup`](#start-and-stop)) or the computer reboots. The
 computer and the radio stay on. It isn't taken in the bot's first minute, so
 one the radio received while the bot was down can't stop it again.
+
+`internet` says whether the internet is up, and `internet reset` tries to
+fix it; see [Internet](#internet).
 
 `alert` posts the message as typed. It must fit in one channel message: 133
 characters, less the node's name and `: `. Who may run each command is set
@@ -249,10 +255,54 @@ alert = { permission = "admin" }
 testalert = { permission = "admin" }
 advert = { permission = "admin" }
 status = { permission = "admin" }
+internet = { permission = "admin" }
 wx = { permission = "public" }
 forecast = { permission = "public" }
 verse = { permission = "public" }
 shutdown = { permission = "admin" }
+```
+
+## Internet
+
+The weather alerts need the internet, so the bot checks it when it starts
+and then every hour. If it's down for about a minute of tries, each admin
+gets a direct message, once per outage, and another when a later check finds
+it back:
+
+```
+internet: down (no connection). No NWS alerts until it's back. To try to fix it: internet reset
+```
+
+```toml
+[internet]
+every_hours = 1        # 0 for never
+# device = "wlan0"     # what to reset; worked out if left out
+```
+
+- A check opens a connection to public DNS servers (Cloudflare, Google and
+  Quad9; any will do) and looks up a name. It sends them nothing.
+- `internet` checks now, and so does `status`.
+- `internet reset` takes the node's network connection down and brings it
+  back up, then messages you whether the internet works. It can take a few
+  minutes, and drops anything else using the connection, such as SSH. The
+  radio is on USB, so the mesh isn't affected. It can't restart your router
+  or fix your provider's outage.
+- The reset needs NetworkManager (`nmcli`), which most desktop Linux systems
+  and Raspberry Pi OS have. Elsewhere only the checks work.
+
+**With nobody logged in** at the node, NetworkManager refuses the bot, which
+warns at startup that `internet reset won't work`. To allow it, once, as the
+user the bot runs as:
+
+```sh
+sudo tee /etc/polkit-1/rules.d/50-mesh-contingency.rules >/dev/null <<EOF
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.NetworkManager.network-control" && subject.user == "$USER") {
+        return polkit.Result.YES;
+    }
+});
+EOF
+systemctl --user restart mesh-contingency
 ```
 
 ## Console
@@ -470,11 +520,13 @@ journalctl --user -u mesh-contingency -f
 | You see | What to do |
 |---|---|
 | `No serial device found` | Plug in the radio. The service tries again every 30 s. |
+| `Could not connect to MeshCore device` once, just after a start | Normal: starting the bot can reboot the radio. The service tries again after 30 s. |
 | `Lost the radio (...)` | The USB link dropped. The service reconnects once it's back. |
 | `No Public channel on the radio` | Add MeshCore's Public channel back in the radio's app. |
 | `no free channel slot on the radio for #...` | Delete a channel you don't use in the radio's app. |
 | An admin gets `unrecognized user or function` | Check the key in `[admins]` is that radio's full key, then advert from it. |
 | `couldn't check for alerts (...)` | No internet, or api.weather.gov is down. It tries again each round. |
+| `internet reset won't work: ...` | See [Internet](#internet): NetworkManager is missing, or needs to allow the bot. |
 | `N new alert(s) not posted (filtered out ...)` | That's the filter in `[alerts]` at work. |
 
 To make the node advert now: send it `advert` from an admin radio, or run

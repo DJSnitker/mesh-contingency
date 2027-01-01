@@ -7,6 +7,16 @@ change how the bot is configured).
 
 ## [Unreleased]
 
+### Added
+- The bot checks the internet when it starts and every hour, and messages
+  the admins when it's down and when it's back. It's on unless you set
+  `[internet] every_hours = 0`.
+- `internet` (admins): check the internet now; `internet reset` takes the
+  connection down and back up, through NetworkManager, to try to fix it,
+  then says how it went. Add `internet = { permission = "admin" }` to
+  `[commands]` to use it.
+- `status` says whether the internet is up.
+
 ## [1.9.0] - 2026-12-11
 
 ### Added
