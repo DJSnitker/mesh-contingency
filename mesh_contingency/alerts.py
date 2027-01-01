@@ -116,6 +116,22 @@ class NoChannel(Exception):
         return f"no {self.channel} channel on the radio; add MeshCore's {self.channel} channel back in its app"
 
 
+class RadioSilent(Exception):
+    """The radio didn't answer at all, e.g. while it's still starting."""
+
+    def __str__(self):
+        return "the radio isn't answering"
+
+
+def check_answered(res):
+    """The library's result of asking the radio something. Raises RadioSilent
+    if it's the library giving up on an answer, not the radio's own error."""
+    if res is None or (res.type == EventType.ERROR
+                       and (res.payload or {}).get("reason") in ("no_event_received", "timeout")):
+        raise RadioSilent
+    return res
+
+
 def short_time(iso):
     """"Tue 6:00PM" for an NWS time such as 2026-10-20T18:00:00-05:00, in
     the alert's own time zone; the text as given if it isn't a time."""
@@ -155,12 +171,14 @@ def message_limit(radio):
 
 async def read_channels(radio):
     """The radio's channel slots in order, as [(name, 16-byte key)], with
-    ("", 16 zero bytes) for an empty one; as far as the radio answers."""
-    info = await radio.commands.send_device_query()
+    ("", 16 zero bytes) for an empty one, up to the first it says it doesn't
+    have. Raises RadioSilent if it stops answering: part of the list would
+    make a channel look missing, or the radio look full."""
+    info = check_answered(await radio.commands.send_device_query())
     slots = DEFAULT_SLOTS if info.type == EventType.ERROR else info.payload.get("max_channels", DEFAULT_SLOTS)
     found = []
     for slot in range(slots):
-        res = await radio.commands.get_channel(slot)
+        res = check_answered(await radio.commands.get_channel(slot))
         if res.type == EventType.ERROR:
             break
         found.append((res.payload.get("channel_name", ""), res.payload.get("channel_secret", bytes(16))))
@@ -170,7 +188,8 @@ async def read_channels(radio):
 async def channel_slot(radio, channel=PUBLIC_CHANNEL):
     """The radio's channel slot for the channel, found by its key. A hashtag
     channel that isn't there is added to the first empty slot (and printed);
-    Public never is. Raises NoChannel, or RuntimeError if the radio refuses."""
+    Public never is. Raises NoChannel, RadioSilent, or RuntimeError if the
+    radio refuses."""
     slots = await read_channels(radio)
     for slot, (_, key) in enumerate(slots):
         if key == channel.secret:
@@ -625,7 +644,7 @@ class AlertTest:
 
     async def send(self):
         """Post the test message now. Returns (slot, the messages posted).
-        Raises NoChannel."""
+        Raises NoChannel or RadioSilent."""
         slot = await channel_slot(self.radio, self.channel)
         messages = self.messages()
         await post(self.radio, slot, messages, getattr(self.state, "conversations", None))

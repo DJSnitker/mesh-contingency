@@ -520,7 +520,7 @@ journalctl --user -u mesh-contingency -f
 | You see | What to do |
 |---|---|
 | `No serial device found` | Plug in the radio. The service tries again every 30 s. |
-| `Could not connect to MeshCore device` once, just after a start | Normal: starting the bot can reboot the radio. The service tries again after 30 s. |
+| `The radio isn't answering yet; waiting ...` | Normal if the radio has just been plugged in or restarted. If it goes on to `Could not connect`, check nothing else is using the radio, then replug it; the service tries again every 30 s. |
 | `Lost the radio (...)` | The USB link dropped. The service reconnects once it's back. |
 | `No Public channel on the radio` | Add MeshCore's Public channel back in the radio's app. |
 | `no free channel slot on the radio for #...` | Delete a channel you don't use in the radio's app. |

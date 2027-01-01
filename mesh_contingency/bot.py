@@ -12,6 +12,7 @@ import argparse
 import asyncio
 import contextlib
 import glob
+import os
 import signal
 import sys
 import time
@@ -20,10 +21,20 @@ from pathlib import Path
 from mesh_commands import DISABLED, LEVELS, CommandError, Dispatcher, KeyRoles, MeshLink, describe_rate
 from mesh_commands.limits import wait_text
 from mesh_commands.output import SafeOutput
-from meshcore import EventType, MeshCore
+from meshcore import EventType, MeshCore, SerialConnection
 
 from .actions import ConsoleActions
-from .alerts import AlertTest, AlertWatcher, NoChannel, channel_slot, load_alert_test, load_alerts, post, read_channels
+from .alerts import (
+    AlertTest,
+    AlertWatcher,
+    NoChannel,
+    RadioSilent,
+    channel_slot,
+    load_alert_test,
+    load_alerts,
+    post,
+    read_channels,
+)
 from .basemap import Basemap
 from .chat import ConsoleChat
 from .checkins import CHECKINS_FILE, CheckinChannel, Checkins, load_checkins
@@ -55,6 +66,10 @@ DEFAULT_CONFIG = Path(__file__).resolve().parent.parent / "config.toml"
 DISCONNECT_SECONDS = 5
 # How long to wait for the radio to answer a question at startup.
 RADIO_SECONDS = 5
+# How long to give a radio that may still be starting to answer.
+ANSWER_SECONDS = 15
+# The ports Linux gives USB-to-serial adapter chips.
+ADAPTER_PORTS = "/dev/ttyUSB"
 # The radio's clock this far off the computer's (seconds) is set at startup.
 CLOCK_SLACK = 5
 
@@ -88,6 +103,69 @@ def warn_if_shared(path):
               f"fix with: chmod 600 {path}", flush=True)
 
 
+class AdapterConnection(SerialConnection):
+    """A radio behind a USB-to-serial adapter chip, such as a CP2102. There the
+    DTR line is wired to an ESP32 board's PRG button: left on, as it usually
+    is, it's a button held down, and a radio that starts like that answers
+    once and then no more. Turning it off after RTS, as here, doesn't restart
+    the radio; before RTS, as SerialConnection(dtr=False) does, restarts it."""
+
+    async def connect(self, *args, **kwargs):
+        port = await super().connect(*args, **kwargs)
+        self.transport.serial.dtr = False
+        return port
+
+
+def open_radio(port, baud, restart=False, debug=False):
+    """A MeshCore for the radio on a serial port, not connected yet. With
+    restart, connecting restarts the radio, if its board is wired for it."""
+    if restart:
+        connection = SerialConnection(port, baud, cx_dly=0.1, dtr=False)
+    elif os.path.realpath(port).startswith(ADAPTER_PORTS):
+        connection = AdapterConnection(port, baud, cx_dly=0.1)
+    else:  # a board's own USB may send nothing with DTR off
+        connection = SerialConnection(port, baud, cx_dly=0.1)
+    return MeshCore(connection, debug=debug, auto_reconnect=True)
+
+
+async def wait_until_ready(mc, answered):
+    """Keep asking a radio whose port is open until it answers, and still does
+    once its contacts are loaded; False if it doesn't in ANSWER_SECONDS.
+    answered is whether it has already."""
+    loop = asyncio.get_running_loop()
+    until = loop.time() + ANSWER_SECONDS
+    waiting = False
+    while True:
+        if answered:
+            await mc.ensure_contacts()
+            if await ask_radio(mc.commands.get_time, EventType.CURRENT_TIME) is not None:
+                await mc.ensure_contacts()  # asks again only if there were none
+                return True
+        if loop.time() >= until:
+            return False
+        if not waiting:
+            waiting = True
+            print(f"The radio isn't answering yet; waiting up to {ANSWER_SECONDS}s for it to start.", flush=True)
+        await asyncio.sleep(0.2)
+        answered = await ask_radio(lambda: mc.commands.send_appstart(timeout=2), EventType.SELF_INFO) is not None
+
+
+async def connect(port, baud, debug=False):
+    """Connect to the radio and load its contacts, or exit if it doesn't
+    answer. A radio takes some seconds to start, and opening its port again
+    could restart it, so open it once and wait; only then try restarting it.
+    (MeshCore.create_serial waits 2 seconds before it does.)"""
+    for restart in (False, True):
+        if restart:
+            print("Still no answer; trying to restart the radio.", flush=True)
+        mc = open_radio(port, baud, restart, debug)
+        if await wait_until_ready(mc, await mc.connect() is not None):
+            return mc
+        with contextlib.suppress(Exception):
+            await asyncio.wait_for(mc.disconnect(), DISCONNECT_SECONDS)
+    raise SystemExit(f"Could not connect to MeshCore device on {port}: it isn't answering.")
+
+
 async def set_clock(mc):
     """Set the radio's clock from the computer's if it's off: the radio
     keeps no time across a reboot or a power cut, and dates its messages and
@@ -111,7 +189,10 @@ async def main():
     # control sequences in it.
     output = SafeOutput(sys.stdout)
     with contextlib.redirect_stdout(output):
-        return await _main()
+        try:
+            return await _main()
+        except RadioSilent:  # with an error, so the service manager starts the bot again
+            raise SystemExit("The radio stopped answering while starting; stopping.") from None
 
 
 async def _main():
@@ -143,13 +224,9 @@ async def _main():
         raise SystemExit("No serial device found. Plug in the radio or pass --port.")
 
     print(f"Connecting to {port} @ {args.baud}...")
-    mc = await MeshCore.create_serial(port, args.baud, debug=args.debug, auto_reconnect=True)
-    if mc is None:
-        raise SystemExit(f"Could not connect to MeshCore device on {port}.")
-
-    # Load contacts so direct messages can show the sender's name and be
-    # replied to, and keep them current as the radio learns new nodes.
-    await mc.ensure_contacts()
+    # Its contacts are loaded, so direct messages can show the sender's name
+    # and be replied to; keep them current as the radio learns new nodes.
+    mc = await connect(port, args.baud, args.debug)
     mc.auto_update_contacts = True
     print(f"Connected to {mc.self_info.get('name')}. {len(mc.contacts)} contacts.")
     await set_clock(mc)
@@ -189,7 +266,9 @@ async def _main():
         print(f"Alerts go to the {channel} channel (slot {await channel_slot(mc, channel)}).")
     except NoChannel as e:
         print(f"Warning: {str(e)[0].upper()}{str(e)[1:]}. No alerts can be posted.")
-    except Exception as e:  # the radio didn't answer
+    except RadioSilent:
+        raise  # no use without it: stop, and start again
+    except Exception as e:
         print(f"Warning: couldn't read the radio's channels ({e or type(e).__name__}).")
     team_log = await record_team_channels(mc, teams, state, conversations)
 
@@ -379,7 +458,9 @@ async def join_team(mc, channel):
     except NoChannel as e:
         print(f"Warning: {str(e)[0].upper()}{str(e)[1:]}. Not on the {channel} team channel.")
         return None
-    except Exception as e:  # the radio didn't answer
+    except RadioSilent:
+        raise  # no use without it: stop, and start again
+    except Exception as e:
         print(f"Warning: couldn't join the {channel} team channel ({e or type(e).__name__}).")
         return None
     print(f"Team channel {channel} (slot {slot}).")
@@ -434,7 +515,9 @@ async def open_checkin_channel(mc, checkins, channel):
     except NoChannel as e:
         print(f"Warning: {str(e)[0].upper()}{str(e)[1:]}. No check-ins.")
         return None
-    except Exception as e:  # the radio didn't answer
+    except RadioSilent:
+        raise  # no use without it: stop, and start again
+    except Exception as e:
         print(f"Warning: couldn't read the radio's channels ({e or type(e).__name__}); no check-ins.")
         return None
     print(f"Check-ins on the {channel} channel (slot {slot}).")

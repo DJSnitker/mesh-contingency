@@ -1,4 +1,5 @@
 import unittest
+from unittest import mock
 
 from mesh_commands import MAX_PARTS, MAX_REPLY_LEN, CommandError, Sender
 from mesh_commands.testing import FakeMeshCore, event, make_context
@@ -45,6 +46,12 @@ class AlertCommandTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.radio.channel_sent, [(0, "Shelter open at the  church on 5th")])
         self.assertEqual(result.reply, "alert: posted to Public")
         self.assertEqual(result.console, "Posted to Public (slot 0): Shelter open at the  church on 5th")
+
+    async def test_a_silent_radio(self):
+        self.radio.commands.send_device_query = mock.AsyncMock(
+            return_value=event(EventType.ERROR, {"reason": "no_event_received"}))
+        with self.assertRaisesRegex(CommandError, "^alert: the radio isn't answering; nothing posted$"):
+            await self.cmd.execute("hello", ADMIN)
 
     async def test_public_in_another_slot(self):
         self.radio.channels[0] = ("#local", bytes(range(16)))

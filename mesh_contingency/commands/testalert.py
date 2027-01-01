@@ -6,7 +6,7 @@ in config.toml.
 
 from mesh_commands import Command, CommandError, CommandResult
 
-from ..alerts import NoChannel, when_text
+from ..alerts import NoChannel, RadioSilent, when_text
 
 
 class TestAlertCommand(Command):
@@ -22,7 +22,7 @@ class TestAlertCommand(Command):
             raise CommandError(f"{self.name}: {problem}")
         try:
             slot, messages = await test.send()
-        except NoChannel as e:
+        except (NoChannel, RadioSilent) as e:
             raise CommandError(f"{self.name}: {e}; nothing posted") from None
         nxt = test.next_time()
         later = f"; next weekly test {when_text(nxt, test.settings.zone)}" if nxt else ""

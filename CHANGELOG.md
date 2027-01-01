@@ -7,6 +7,17 @@ change how the bot is configured).
 
 ## [Unreleased]
 
+### Fixed
+- A radio on a USB-to-serial adapter chip (such as a CP2102) no longer
+  goes silent when it restarts with the bot connected. The bot held the
+  port's DTR line on, which to these boards is the PRG button held down.
+- Starting with a radio that's still starting itself: the bot waits up to 15
+  seconds for it to answer, and only then tries restarting it. It used to do
+  that after 2 seconds, and give up after 2 more.
+- A radio that goes quiet while the bot starts stops the bot, so the service
+  starts it again after 30 s. It used to run on without channels, and say
+  there was "no free channel slot" and to delete one.
+
 ## [1.10.0] - 2027-01-01
 
 ### Added
